@@ -1,11 +1,11 @@
-# EnvelopeLabelSystem
+# atenaMaker
 
 Google Sheets + Google Apps Script で封筒用 A4 ラベル PDF を生成するプロジェクトです。
 
 ## 構成
 
 ```text
-EnvelopeLabelSystem/
+atenaMaker/
 ├─ gas/
 │  ├─ appsscript.json
 │  ├─ Code.gs
@@ -88,7 +88,7 @@ PDFはA4ページとして作成し、Driveの `宛名自動作成/PDF` フォ�
 ## ローカル検証
 
 ```bash
-cd EnvelopeLabelSystem
+cd atenaMaker
 npm test
 npm run check:gas
 npm run bundle
@@ -96,3 +96,5 @@ npm run bundle
 
 `dist/Code.gs` は Apps Script エディタへ一括貼り付けするための結合版です。
 ローカル管理は `gas/` 配下の分割ファイルを正とします。
+
+Apps Script の公開関数名は、既存スプレッドシートのメニューやトリガーとの互換性のため `EnvelopeLabelSystem_*` を維持しています。
