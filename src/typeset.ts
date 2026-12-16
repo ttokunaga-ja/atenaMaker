@@ -1,0 +1,521 @@
+import { degrees, type PDFFont, type PDFPage } from "pdf-lib";
+import { honorific, normalizeZip, type Row } from "./csv";
+
+const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
+const cannotStart =
+  /^[、。，．・：；！？）)」』】］\]〉》〕ーｰ々ヽヾゝゞぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/u;
+const cannotEnd = /[（(「『【［\[〈《〔]$/u;
+const sideways = /^[ーｰ―‐–—−－〜～…（）()「」『』【】［］\[\]〈〉《》〔〕-]$/u;
+const numeric = /^[0-9０-９]+$/u;
+const streetNumber =
+  /(?:[0-9０-９〇零一二三四五六七八九十百千]+(?:丁目|番地|番|号室|号|階)){2,}/gu;
+const protectedRuns =
+  /(?:株式会社|有限会社|合同会社|一般社団法人|一般財団法人|公益社団法人|公益財団法人|特定非営利活動法人|[0-9０-９]+(?:[-‐‑–－ーの][0-9０-９]+)*(?:丁目|番地|番|号室|号|階)?|[A-Za-zＡ-Ｚａ-ｚ0-9０-９]+(?:[-‐‑–－][A-Za-zＡ-Ｚａ-ｚ0-9０-９]+)*)/gu;
+const semanticEnd =
+  /(?:都|道|府|県|市|区|郡|町|村|丁目|番地|番|号室|号|階|株式会社|有限会社|合同会社|法人|部署|部|課|室)$/u;
+
+type Field = {
+  field: string;
+  text: string;
+  base: number;
+  min: number;
+  max: number;
+  group: number;
+  title: string;
+  titleStart: number;
+  titleEnd: number;
+  honorific?: string;
+};
+
+type Unit = { text: string; index: number };
+type Option = {
+  size: number;
+  lines: Unit[][];
+  used: number;
+  step: number;
+  cost: number;
+};
+
+function fieldsFor(row: Row, nameSize: number): Field[] {
+  const sender = row.種別 === "差出人";
+  const zip = normalizeZip(row.郵便番号);
+  const suffix = honorific(row);
+  const fields: Field[] = [];
+  const add = (
+    field: string,
+    text: string,
+    base: number,
+    min: number,
+    max: number,
+    group: number,
+    title = "",
+    ending = "",
+  ) => {
+    if (!text) return;
+    const titleFirst = field === "氏名";
+    fields.push({
+      field,
+      text: (titleFirst ? [title, text, ending] : [text, title, ending])
+        .filter(Boolean)
+        .join("　"),
+      titleStart: titleFirst ? 0 : text.length,
+      titleEnd: titleFirst ? title.length + 1 : text.length + title.length + 1,
+      base,
+      min,
+      max,
+      group,
+      title,
+      honorific: ending || text.match(/(御中|先生|様|殿)$/u)?.[0],
+    });
+  };
+  add(
+    "郵便番号",
+    `〒${zip.slice(0, 3)}-${zip.slice(3)}`,
+    sender ? 9 : 12,
+    sender ? 7 : 10,
+    sender ? 10 : 12,
+    0,
+  );
+  add(
+    "住所1",
+    row.住所1,
+    sender ? 10 : 14,
+    sender ? 8 : 10,
+    sender ? 11 : 16,
+    1,
+  );
+  add(
+    "住所2",
+    row.住所2,
+    sender ? 9 : 12,
+    sender ? 7.5 : 9,
+    sender ? 10 : 14,
+    1,
+  );
+  add(
+    "法人名",
+    row.法人名,
+    sender ? 11 : 16,
+    sender ? 8 : 11,
+    sender ? 12 : 18,
+    2,
+    row.氏名 || row.部署名 ? "" : row.役職名,
+    row.氏名 || row.部署名 ? "" : suffix,
+  );
+  add(
+    "部署名",
+    row.部署名,
+    sender ? 9 : 14,
+    sender ? 7.5 : 10,
+    sender ? 10 : 15,
+    2,
+    row.氏名 ? "" : row.役職名,
+    row.氏名 ? "" : suffix,
+  );
+  add(
+    "氏名",
+    row.氏名,
+    nameSize,
+    sender ? 9 : Math.min(14, nameSize),
+    sender ? 13 : Math.max(26, nameSize),
+    3,
+    row.役職名,
+    suffix,
+  );
+  return fields;
+}
+
+function unitsFor(text: string, vertical: boolean): Unit[] {
+  const units = Array.from(segmenter.segment(text), ({ segment, index }) => ({
+    text: segment,
+    index,
+  }));
+  if (!vertical) return units;
+  const result: Unit[] = [];
+  for (let i = 0; i < units.length; i++) {
+    const unit = units[i];
+    if (numeric.test(unit.text) && !numeric.test(units[i - 1]?.text ?? "")) {
+      let end = i + 1;
+      while (end < units.length && numeric.test(units[end].text)) end++;
+      if (end - i === 2) {
+        result.push({
+          text: unit.text + units[end - 1].text,
+          index: unit.index,
+        });
+        i = end - 1;
+        continue;
+      }
+    }
+    result.push(unit);
+  }
+  return result;
+}
+
+function breakCosts(field: Field, units: Unit[]) {
+  const { text } = field;
+  const protectedRanges = [
+    ...text.matchAll(protectedRuns),
+    ...text.matchAll(streetNumber),
+  ].map((match) => [match.index, match.index + match[0].length]);
+  if (field.title) {
+    // Keep a role together with the adjoining part of the name or department.
+    if (field.titleStart === 0) {
+      const firstNameEnd = units.find(
+        (unit) => unit.index >= field.titleEnd + 2,
+      )?.index;
+      protectedRanges.push([0, firstNameEnd ?? text.length]);
+    } else {
+      const attached = units
+        .filter((unit) => unit.index < field.titleStart)
+        .at(-2);
+      protectedRanges.push([attached?.index ?? 0, field.titleEnd]);
+    }
+  }
+  if (field.honorific) {
+    const firstHonorific = text.length - field.honorific.length;
+    const lastWord = text.slice(0, firstHonorific).trimEnd();
+    const attached = units
+      .filter((unit) => unit.index < lastWord.length)
+      .at(-2);
+    protectedRanges.push([attached?.index ?? 0, text.length]);
+  }
+  return units.map(({ index, text: unit }, i) => {
+    if (!i) return 0;
+    const previous = units[i - 1].text;
+    if (
+      cannotStart.test(unit) ||
+      cannotEnd.test(previous) ||
+      protectedRanges.some(([start, end]) => index > start && index < end)
+    )
+      return Infinity;
+    if (/^\s$/u.test(previous)) return 0;
+    if (semanticEnd.test(text.slice(0, index))) return 0.04;
+    return 0.85;
+  });
+}
+
+function wrap(
+  units: Unit[],
+  costs: number[],
+  lengths: number[],
+  available: number,
+) {
+  const best = new Array<number>(units.length + 1).fill(Infinity);
+  const starts = new Array<number>(units.length + 1);
+  best[0] = 0;
+  for (let start = 0; start < units.length; start++) {
+    if (
+      !Number.isFinite(best[start] + costs[start]) ||
+      /^\s$/u.test(units[start].text)
+    )
+      continue;
+    let lineLength = 0;
+    for (let end = start + 1; end <= units.length; end++) {
+      const trailingSpace = /^\s$/u.test(units[end - 1].text);
+      const visibleLength = lineLength + (trailingSpace ? 0 : lengths[end - 1]);
+      lineLength += lengths[end - 1];
+      if (visibleLength > available + 0.00001) break;
+      if (end < units.length && !Number.isFinite(costs[end])) continue;
+      const orphan =
+        start > 0 && end === units.length && end - start < 3 ? 5 : 0;
+      const slack =
+        end === units.length
+          ? 0
+          : ((available - visibleLength) / available) ** 2 * 0.65;
+      const score = best[start] + costs[start] + 2 + slack + orphan;
+      if (score < best[end]) {
+        best[end] = score;
+        starts[end] = start;
+      }
+    }
+  }
+  if (!Number.isFinite(best[units.length])) return;
+  const lines: Unit[][] = [];
+  for (let end = units.length; end > 0; end = starts[end]) {
+    const line = units.slice(starts[end], end);
+    while (line.length && /^\s$/u.test(line[line.length - 1].text)) line.pop();
+    lines.push(line);
+  }
+  return { lines: lines.reverse(), cost: (best[units.length] - 2) * 0.6 };
+}
+
+function textOf(line: Unit[]) {
+  return line.map((unit) => unit.text).join("");
+}
+
+export function typeset(
+  row: Row,
+  font: PDFFont,
+  width: number,
+  height: number,
+  vertical: boolean,
+  size: number,
+) {
+  if (!(width > 0 && height > 0 && size > 0)) return;
+  const fields = fieldsFor(row, size);
+  const sender = row.種別 === "差出人";
+  const ascent = font.heightAtSize(1, { descender: false });
+  const fullHeight = font.heightAtSize(1);
+  const advances = new Map<string, number>();
+  const advance = (text: string) => {
+    const cached = advances.get(text);
+    if (cached !== undefined) return cached;
+    const measured = font.widthOfTextAtSize(text, 1);
+    advances.set(text, measured);
+    return measured;
+  };
+  const zip = fields[0];
+  const gap = (i: number) =>
+    i > 0 && fields[i].group !== fields[i - 1].group ? (sender ? 1.2 : 3.5) : 0;
+  const roleBase = sender ? 8.5 : 12;
+  const roleSize = (size: number) => Math.min(size, roleBase);
+  const isRole = (field: Field, index: number) =>
+    field.title && index >= field.titleStart && index < field.titleEnd;
+  const runs = (line: Unit[], field: Field, size: number) => {
+    const result: { text: string; size: number }[] = [];
+    for (const unit of line) {
+      const runSize = isRole(field, unit.index) ? roleSize(size) : size;
+      const last = result.at(-1);
+      if (last?.size === runSize) last.text += unit.text;
+      else result.push({ text: unit.text, size: runSize });
+    }
+    return result;
+  };
+  const cellHeight = (text: string) => {
+    if (!text.trim()) return 0.46;
+    return Math.max(1.05, fullHeight, numeric.test(text) ? 0 : advance(text));
+  };
+  const options = (
+    field: Field,
+    primary: number,
+    columns: boolean,
+  ): Option[] => {
+    const units = unitsFor(field.text, columns);
+    if (units.length > 1000) return [];
+    const costs = breakCosts(field, units);
+    const step = columns ? Math.max(1.05, fullHeight) : fullHeight;
+    const lengths = units.map(({ text }) =>
+      columns ? cellHeight(text) : advance(text),
+    );
+    const choices: Option[] = [];
+    for (
+      let candidate = field.min;
+      candidate <= field.max + 0.001;
+      candidate += 0.5
+    ) {
+      const relative = roleSize(candidate) / candidate;
+      const adjustedLengths = field.title
+        ? lengths.map((length, index) =>
+            isRole(field, units[index].index) ? length * relative : length,
+          )
+        : lengths;
+      const result =
+        field.group === 0
+          ? advance(field.text) * candidate <= primary
+            ? { lines: [units], cost: 0 }
+            : undefined
+          : wrap(units, costs, adjustedLengths, primary / candidate);
+      if (
+        !result ||
+        (!columns &&
+          result.lines.some(
+            (line) =>
+              runs(line, field, candidate).reduce(
+                (width, run) => width + advance(run.text) * run.size,
+                0,
+              ) >
+              primary + 0.00001,
+          ))
+      )
+        continue;
+      const pitch =
+        candidate * (step + (sender ? 0.035 : columns ? 0.16 : 0.15));
+      const difference = (field.base - candidate) / field.base;
+      const fitCost =
+        difference > 0 ? 13 * difference ** 2 : 5 * difference ** 2;
+      const enlargement =
+        field.group > 0 && result.lines.length === 1
+          ? Math.max(
+              0,
+              Math.min(candidate - field.base, field.group === 3 ? 3 : 1.5),
+            ) * 0.13
+          : 0;
+      choices.push({
+        size: candidate,
+        lines: result.lines,
+        cost: result.cost + fitCost - enlargement,
+        step: pitch,
+        used: pitch * result.lines.length,
+      });
+    }
+    return choices;
+  };
+  type Plan = { choices: Option[]; used: number; cost: number };
+  const plan = (
+    start: number,
+    primary: number,
+    capacity: number,
+    columns: boolean,
+  ) => {
+    let states: Plan[] = [{ choices: [], used: 0, cost: 0 }];
+    for (let i = start; i < fields.length; i++) {
+      const choices = options(fields[i], primary, columns);
+      const combined: Plan[] = [];
+      for (const state of states) {
+        for (const option of choices) {
+          const used = state.used + option.used + gap(i);
+          if (used <= capacity)
+            combined.push({
+              choices: [...state.choices, option],
+              used,
+              cost: state.cost + option.cost,
+            });
+        }
+      }
+      combined.sort((a, b) => a.used - b.used || a.cost - b.cost);
+      let cost = Infinity;
+      states = combined.filter((state) => {
+        if (state.cost >= cost - 0.00001) return false;
+        cost = state.cost;
+        return true;
+      });
+      if (!states.length) return;
+    }
+    return states.at(-1);
+  };
+  let layout: Plan | undefined;
+  if (vertical) {
+    for (const header of options(zip, width, false).reverse()) {
+      const body = plan(1, height - header.used, width, true);
+      if (!body) continue;
+      const cost = header.cost + body.cost;
+      if (!layout || cost < layout.cost)
+        layout = {
+          choices: [header, ...body.choices],
+          used: body.used,
+          cost,
+        };
+    }
+  } else {
+    layout = plan(0, width, height, false);
+  }
+  if (!layout) return;
+  const { choices, used } = layout;
+  const metrics = choices.flatMap((option, i) => {
+    const field = fields[i];
+    const name = {
+      field: field.field,
+      base: field.base,
+      size: option.size,
+      lines: option.lines.map((line) =>
+        textOf(line.filter((unit) => !isRole(field, unit.index))),
+      ),
+    };
+    if (!field.title) return [name];
+    const role = {
+      field: "役職名",
+      base: roleBase,
+      size: roleSize(option.size),
+      lines: [field.title],
+    };
+    return field.titleStart === 0 ? [role, name] : [name, role];
+  });
+
+  function draw(page: PDFPage, x: number, top: number) {
+    const horizontalLine = (
+      text: string,
+      left: number,
+      lineTop: number,
+      lineSize: number,
+    ) =>
+      page.drawText(text, {
+        font,
+        size: lineSize,
+        x: left,
+        y: lineTop - ascent * lineSize,
+      });
+    if (!vertical) {
+      let cursor = top - (height - used) / 2;
+      choices.forEach((option, i) => {
+        cursor -= gap(i);
+        for (const line of option.lines) {
+          const lineRuns = runs(line, fields[i], option.size);
+          const slack =
+            width -
+            lineRuns.reduce(
+              (width, run) => width + advance(run.text) * run.size,
+              0,
+            );
+          let left =
+            x +
+            slack *
+              (fields[i].group === 3 ? 0.63 : fields[i].group === 2 ? 0.24 : 0);
+          for (const run of lineRuns) {
+            horizontalLine(
+              run.text,
+              left,
+              cursor - ascent * (option.size - run.size),
+              run.size,
+            );
+            left += advance(run.text) * run.size;
+          }
+          cursor -= option.step;
+        }
+      });
+      return;
+    }
+    const header = choices[0];
+    let right = x + used + (width - used) * (sender ? 0.5 : 0.66);
+    const zipWidth = advance(zip.text) * header.size;
+    horizontalLine(zip.text, Math.max(x, right - zipWidth), top, header.size);
+    choices.slice(1).forEach((option, offset) => {
+      right -= gap(offset + 1);
+      for (const line of option.lines) {
+        const center = right - option.step / 2;
+        right -= option.step;
+        const field = fields[offset + 1];
+        const cells = line.map(({ text, index }) => {
+          const em = isRole(field, index) ? roleSize(option.size) : option.size;
+          return { text, em, cell: cellHeight(text) * em };
+        });
+        const spare = Math.max(
+          0,
+          height -
+            header.used -
+            cells.reduce((sum, item) => sum + item.cell, 0),
+        );
+        const indent = field.group === 3 ? 0.53 : field.group === 2 ? 0.22 : 0;
+        let cursor = top - header.used - spare * indent;
+        for (const { text, em, cell } of cells) {
+          const mid = cursor - cell / 2;
+          cursor -= cell;
+          if (!text.trim()) continue;
+          const runSize =
+            numeric.test(text) && advance(text) > 0.84
+              ? (0.84 / advance(text)) * em
+              : em;
+          const runWidth = advance(text) * runSize;
+          const baseline = (ascent - fullHeight / 2) * runSize;
+          if (sideways.test(text)) {
+            page.drawText(text, {
+              font,
+              size: em,
+              x: center - baseline,
+              y: mid + runWidth / 2,
+              rotate: degrees(-90),
+            });
+          } else {
+            const punctuation = /^[、。，．]$/u.test(text) ? em * 0.36 : 0;
+            page.drawText(text, {
+              font,
+              size: runSize,
+              x: center - runWidth / 2 + punctuation,
+              y: mid - baseline + punctuation,
+            });
+          }
+        }
+      }
+    });
+  }
+  return { draw, metrics };
+}

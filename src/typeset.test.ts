@@ -1,0 +1,240 @@
+import { readFileSync } from "node:fs";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument } from "pdf-lib";
+import { beforeAll, expect, test, vi } from "vitest";
+import { empty } from "./csv";
+import { typeset } from "./typeset";
+import { envelopes } from "./sheet";
+
+let pdf: PDFDocument;
+let font: Awaited<ReturnType<PDFDocument["embedFont"]>>;
+const pt = (mm: number) => (mm * 72) / 25.4;
+const sample = {
+  ...empty(),
+  郵便番号: "012-3456",
+  住所1: "東京都千代田区丸の内一丁目12-34-56",
+  住所2: "丸の内センタービルディング 12階 1234号室",
+  法人名: "株式会社丸の内テクノロジー",
+  部署名: "研究開発部",
+  役職名: "代表取締役",
+  氏名: "山田 太郎",
+};
+
+beforeAll(async () => {
+  pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  font = await pdf.embedFont(
+    readFileSync(
+      new URL("../public/fonts/NotoSansJP-Regular.ttf", import.meta.url),
+    ),
+  );
+});
+
+test.each([false, true])(
+  "uses semantic boundaries and field-specific sizes (vertical %s)",
+  (vertical) => {
+    const result = typeset(
+      sample,
+      font,
+      pt(66),
+      pt(vertical ? 90 : 55),
+      vertical,
+      20,
+    );
+    expect(result).toBeDefined();
+    const metrics = result!.metrics;
+    expect(metrics.find((m) => m.field === "郵便番号")?.lines).toEqual([
+      "〒012-3456",
+    ]);
+    expect(
+      metrics
+        .find((m) => m.field === "住所1")
+        ?.lines.some((line) => line.includes("12-34-56")),
+    ).toBe(true);
+    expect(
+      metrics.find((m) => m.field.includes("氏名"))?.lines.at(-1),
+    ).toContain("太郎");
+    expect(metrics.find((m) => m.field === "役職名")?.size).toBe(12);
+    expect(metrics.flatMap((m) => m.lines)).not.toContain("様");
+    result!.draw(
+      pdf.addPage([pt(70), pt(vertical ? 94 : 59)]),
+      pt(2),
+      pt(vertical ? 92 : 57),
+    );
+  },
+);
+
+test.each([
+  [71, 26, false],
+  [31, 71, true],
+] as const)("fits a small sender label", (width, height, vertical) => {
+  const result = typeset(
+    { ...sample, 種別: "差出人" },
+    font,
+    pt(width),
+    pt(height),
+    vertical,
+    12,
+  );
+  expect(result).toBeDefined();
+  expect(result!.metrics.flatMap((m) => m.lines).join("")).not.toContain("様");
+  result!.draw(
+    pdf.addPage([pt(width + 4), pt(height + 4)]),
+    pt(2),
+    pt(height + 2),
+  );
+});
+
+test("expands a short name and explicitly rejects text that cannot fit", () => {
+  const row = {
+    ...empty(),
+    郵便番号: sample.郵便番号,
+    住所1: "東京都",
+    氏名: "山田太郎",
+  };
+  expect(
+    typeset(row, font, 240, 160, false, 20)?.metrics.find(
+      (m) => m.field === "氏名",
+    )?.size,
+  ).toBeGreaterThan(20);
+  expect(
+    typeset({ ...row, 住所1: "東京都".repeat(300) }, font, 140, 80, false, 20),
+  ).toBeUndefined();
+});
+
+test("keeps the zip horizontal and draws vertical numbers and punctuation in reading order", () => {
+  const row = {
+    ...empty(),
+    郵便番号: sample.郵便番号,
+    住所1: "東京都丸の内12-34",
+    住所2: "センター（本館）、別棟",
+    氏名: "山田太郎",
+  };
+  const result = typeset(row, font, pt(80), pt(100), true, 20);
+  expect(result).toBeDefined();
+  const page = pdf.addPage([pt(84), pt(104)]);
+  const draw = vi.spyOn(page, "drawText");
+  result!.draw(page, pt(2), pt(102));
+  const [zip, ...body] = draw.mock.calls;
+  expect(zip[0]).toBe("〒012-3456");
+  expect(zip[1]?.rotate).toBeUndefined();
+  expect(body.find(([text]) => text === "12")?.[1]?.rotate).toBeUndefined();
+  expect(body.find(([text]) => text === "ー")?.[1]?.rotate).toMatchObject({
+    angle: -90,
+  });
+  expect(body.find(([text]) => text === "（")?.[1]?.rotate).toMatchObject({
+    angle: -90,
+  });
+  expect(body.find(([text]) => text === "東")?.[1]?.x).toBeGreaterThan(
+    body.find(([text]) => text === "山")?.[1]?.x ?? Infinity,
+  );
+  expect(body.find(([text]) => text === "東")?.[1]?.y).toBeGreaterThan(
+    body.find(([text]) => text === "京")?.[1]?.y ?? Infinity,
+  );
+});
+
+test("keeps a mixed street number together and puts a department before its unnamed role", () => {
+  const row = {
+    ...sample,
+    住所1: "東京都千代田区丸の内一丁目2番3号",
+    氏名: "",
+  };
+  const result = typeset(row, font, pt(45), pt(90), false, 20);
+  expect(
+    result?.metrics
+      .find((field) => field.field === "住所1")
+      ?.lines.some((line) => line.includes("一丁目2番3号")),
+  ).toBe(true);
+  const page = pdf.addPage([pt(49), pt(94)]);
+  const draw = vi.spyOn(page, "drawText");
+  result?.draw(page, pt(2), pt(92));
+  const role = draw.mock.calls.findIndex(([text]) =>
+    text.includes("代表取締役"),
+  );
+  expect(role).toBeGreaterThan(0);
+  expect(
+    draw.mock.calls
+      .slice(role - 1, role + 1)
+      .map(([text]) => text)
+      .join(""),
+  ).toMatch(/発部　代表取締役/u);
+});
+
+test("lays out 100 distinct labels in one batch", () => {
+  const plans = Array.from({ length: 100 }, (_, index) =>
+    typeset(
+      { ...sample, 住所1: `東京都千代田区丸の内一丁目${index + 1}番3号` },
+      font,
+      pt(86),
+      pt(136),
+      true,
+      20,
+    ),
+  );
+  expect(plans.every(Boolean)).toBe(true);
+});
+
+test("a short name starts lower than the vertical address, with no isolated honorific", () => {
+  const plan = typeset(
+    {
+      ...empty(),
+      氏名: "山田 太郎",
+      住所1: "東京都千代田区丸の内",
+      郵便番号: "1000001",
+    },
+    font,
+    pt(82),
+    pt(132),
+    true,
+    20,
+  )!;
+  const page = pdf.addPage([pt(90), pt(140)]);
+  const spy = vi.spyOn(page, "drawText");
+  plan.draw(page, pt(4), pt(136));
+  const at = (s: string) => spy.mock.calls.find(([c]) => c === s)![1]!;
+  expect(at("山").y).toBeLessThan(at("東").y! - pt(6));
+  expect(at("様").x).toBeCloseTo(at("山").x!);
+});
+
+test("every envelope supports a standard address on either side in both directions", () => {
+  for (const [name, [, , fw, fh, bw, bh]] of Object.entries(envelopes)) {
+    for (const back of [false, true])
+      for (const vertical of [false, true]) {
+        const width = pt(back ? bw - 4 : fw - 8),
+          height = pt(back ? bh - 4 : fh - 8);
+        const row = {
+          ...empty(),
+          種別: back ? "差出人" : "宛名",
+          氏名: "山田 太郎",
+          郵便番号: "1000001",
+          住所1: "東京都千代田区丸の内1-2-3",
+          住所2: "見本ビル101",
+        };
+        const description = [name, back, vertical].join("/");
+        const layout = typeset(
+          row,
+          font,
+          width,
+          height,
+          vertical,
+          back ? 12 : 20,
+        );
+        expect(layout, description).toBeDefined();
+        const page = pdf.addPage([width, height]);
+        const spy = vi.spyOn(page, "drawText");
+        layout!.draw(page, 0, height);
+        for (const [text, opts] of spy.mock.calls) {
+          const msg = description + text;
+          const w = font.widthOfTextAtSize(text, opts!.size!);
+          expect(opts!.x, msg).toBeGreaterThanOrEqual(-0.001);
+          expect(opts!.x! + (opts!.rotate ? 0 : w), msg).toBeLessThanOrEqual(
+            width + 0.001,
+          );
+          expect(opts!.y! - (opts!.rotate ? w : 0), msg).toBeGreaterThanOrEqual(
+            -0.001,
+          );
+          expect(opts!.y, msg).toBeLessThanOrEqual(height + 0.001);
+        }
+      }
+  }
+});

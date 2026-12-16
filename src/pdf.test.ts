@@ -3,6 +3,7 @@ import { PDFDocument, PDFPage } from "pdf-lib";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Row } from "./csv";
 import { generate } from "./pdf";
+import { defaults, sheetFor } from "./sheet";
 
 const row: Row = {
   種別: "",
@@ -16,9 +17,9 @@ const row: Row = {
   敬称: "",
 };
 const settings = {
+  ...defaults,
   paper: "A4",
   vertical: false,
-  faces: 8,
   lines: true,
   font: "sans",
   size: 16,
@@ -33,14 +34,14 @@ function localFonts() {
   });
 }
 
-test("embeds Japanese text on 13 A4 pages for 100 labels at 8 per page", async () => {
+test("embeds Japanese text on 25 A4 pages for 100 long 3 front labels", async () => {
   localFonts();
-  const bytes = await generate(
+  const { bytes } = await generate(
     Array.from({ length: 100 }, () => row),
     settings,
   );
   const pdf = await PDFDocument.load(bytes);
-  expect(pdf.getPageCount()).toBe(13);
+  expect(pdf.getPageCount()).toBe(25);
   expect(pdf.getPage(0).getWidth()).toBeCloseTo((210 * 72) / 25.4);
   expect(pdf.getPage(0).getHeight()).toBeCloseTo((297 * 72) / 25.4);
   expect(new TextDecoder().decode(bytes)).toContain("/FontFile");
@@ -58,7 +59,7 @@ test("rejects a label that cannot fit even after wrapping and reducing the font 
   await expect(
     generate([{ ...row, 住所1: "長".repeat(5000) }], {
       ...settings,
-      faces: 20,
+      envelope: "長形4号",
       font: "serif",
     }),
   ).rejects.toThrow(/1.*収まりません/);
@@ -71,13 +72,15 @@ test.each([
   ["B5", 182, 257],
 ] as const)("uses actual %s dimensions on every page", async (paper, w, h) => {
   localFonts();
-  const bytes = await generate(Array(9).fill(row), {
+  const { bytes } = await generate(Array(9).fill(row), {
     ...settings,
     paper,
     vertical: true,
   });
   const pages = (await PDFDocument.load(bytes)).getPages();
-  expect(pages).toHaveLength(2);
+  expect(pages).toHaveLength(
+    Math.ceil(9 / sheetFor({ ...settings, paper }).faces),
+  );
   for (const page of pages) {
     expect((page.getWidth() * 25.4) / 72).toBeCloseTo(w);
     expect((page.getHeight() * 25.4) / 72).toBeCloseTo(h);
@@ -130,4 +133,61 @@ test("keeps a short department and its honorific together on A5", async () => {
   } finally {
     spy.mockRestore();
   }
+});
+
+test("never isolates the job title or splits a street number or room number", async () => {
+  localFonts();
+  const spy = vi.spyOn(PDFPage.prototype, "drawText");
+  try {
+    await generate(
+      [
+        {
+          ...row,
+          住所1: "見本県見本市見本区丸の内中央通り一丁目2番3号",
+          住所2: "サンプルタワーウエスト101号室",
+          法人名: "株式会社サンプルソリューションズ",
+          部署名: "営業企画部",
+          役職名: "部長",
+        },
+      ],
+      settings,
+    );
+    const lines = spy.mock.calls.map(([text]) => text);
+    const role = spy.mock.calls.find(([text]) => text.trim() === "部長")!;
+    const person = spy.mock.calls.find(([text]) => text.includes("山田太郎"))!;
+    expect(role[1]!.y).toBeCloseTo(person[1]!.y!);
+    expect(role[1]!.x).toBeLessThan(person[1]!.x!);
+    expect(lines.some((line) => line.includes("一丁目2番3号"))).toBe(true);
+    expect(lines.some((line) => line.includes("101号室"))).toBe(true);
+    expect(
+      lines.some((line) => line.replaceAll("　", "").includes("山田太郎様")),
+    ).toBe(true);
+  } finally {
+    spy.mockRestore();
+  }
+});
+test("rejects mixing front and back in one PDF", async () => {
+  localFonts();
+  await expect(
+    generate([row, { ...row, 種別: "差出人" }], settings),
+  ).rejects.toThrow(/表面|差出人/);
+});
+test("a physically impossible sheet is rejected without scaling", async () => {
+  await expect(
+    generate([row], { ...settings, paper: "A5", envelope: "角形2号" }),
+  ).rejects.toThrow(/用紙/);
+});
+test("front and back use independent sizes and honorifics", async () => {
+  localFonts();
+  const front = await generate([row], defaults);
+  const back = await generate([{ ...row, 種別: "差出人" }], {
+    ...defaults,
+    back: true,
+    size: 12,
+  });
+  const name = (out: typeof front) =>
+    out.labels[0].find((m) => m.lines.join("").includes("山田"))!;
+  expect(name(front).size).toBeGreaterThan(name(back).size);
+  expect(name(front).lines.join("")).toContain("様");
+  expect(name(back).lines.join("")).not.toContain("様");
 });
