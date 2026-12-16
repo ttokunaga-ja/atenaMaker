@@ -1,7 +1,9 @@
+import { observeCache } from "./offline";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 test("CSV creation, offline lookup and printing", async ({ page, context }) => {
+  const waitForCache = await observeCache(page);
   const requests: string[] = [];
   context.on("request", (r) => {
     if (/^https?:/.test(r.url())) requests.push(r.method() + " " + r.url());
@@ -17,9 +19,8 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
   const data = await readFile(await (await download).path());
   expect(data.toString()).toContain("東京都千代田区千代田1-2-3");
   expect(requests.join(" ")).not.toMatch(/Print-|pdf\.worker|\.ttf/);
-  await expect(
-    page.getByText("オフライン利用可", { exact: true }),
-  ).toBeVisible();
+  await waitForCache();
+  await expect(page.getByText("オフライン利用可")).toHaveCount(0);
   await context.setOffline(true);
   await page.reload();
   await page.getByLabel("郵便番号").fill("1000001");
@@ -27,9 +28,8 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
   await context.setOffline(false);
   page.on("dialog", (d) => d.accept());
   await page.goto("/");
-  await expect(
-    page.getByText("オフライン利用可", { exact: true }),
-  ).toBeVisible();
+  await waitForCache();
+  await expect(page.getByText("オフライン利用可")).toHaveCount(0);
   await context.setOffline(true);
   await page.reload();
   await page

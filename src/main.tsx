@@ -75,17 +75,6 @@ root.render(
               </span>
             </Link>
             <Box
-              component="span"
-              id="offline"
-              role="status"
-              sx={{
-                order: { sm: 1 },
-                fontSize: "clamp(0.75rem,0.95vw,0.9375rem)",
-                color: "text.secondary",
-                "&:empty": { display: "none" },
-              }}
-            />
-            <Box
               component="nav"
               aria-label="メイン"
               sx={{
@@ -158,12 +147,6 @@ window.addEventListener("pagehide", () => root.unmount());
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });
-if ("serviceWorker" in navigator)
-  navigator.serviceWorker.addEventListener("message", (event) => {
-    const target = document.getElementById("offline");
-    if (target && event.data === "ready")
-      target.textContent = "オフライン利用可";
-  });
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   navigator.serviceWorker
     .register("/sw.js")

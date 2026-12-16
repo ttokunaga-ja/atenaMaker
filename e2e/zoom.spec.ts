@@ -6,9 +6,7 @@ test("header remains readable and usable down to a 320px viewport", async ({
   for (const path of ["/", "/csv", "/guide", "/terms", "/privacy"]) {
     await page.goto(path);
     await expect(page.locator("h1")).toBeAttached();
-    await expect(
-      page.getByText("オフライン利用可", { exact: true }),
-    ).toBeVisible();
+    await expect(page.locator("#offline")).toHaveCount(0);
     for (const width of [
       2560, 1600, 1440, 1280, 1024, 853, 640, 600, 599, 427, 320,
     ]) {

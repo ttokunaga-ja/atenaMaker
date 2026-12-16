@@ -1,3 +1,4 @@
+import { observeCache } from "./offline";
 import { expect, test } from "@playwright/test";
 
 test("shared navigation links to the guide, terms and privacy", async ({
@@ -31,10 +32,10 @@ test("terms and privacy remain available after the document cache is ready", asy
   context,
   page,
 }) => {
+  const waitForCache = await observeCache(page);
   await page.goto("/terms");
-  await expect(
-    page.getByText("オフライン利用可", { exact: true }),
-  ).toBeVisible();
+  await waitForCache();
+  await expect(page.getByText("オフライン利用可")).toHaveCount(0);
   await context.setOffline(true);
   await page.reload();
   await expect(
