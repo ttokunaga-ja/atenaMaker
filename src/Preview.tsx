@@ -9,7 +9,7 @@ import {
   Tabs,
   Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { Output } from "./pdf";
@@ -20,6 +20,69 @@ GlobalWorkerOptions.workerSrc = worker;
 
 const format = (value: number) => Number(value.toFixed(2));
 const position = (part: number, whole: number) => `${(part / whole) * 100}%`;
+
+function usePreviewSize(ratio: number, envelope: boolean, failed: boolean) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(0);
+  const [requested, setZoom] = useState(100);
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const available = window.innerHeight - (rect.top + window.scrollY);
+      // When the toolbar wraps, scrolling the page exposes the entire preview.
+      const height =
+        (available >= window.innerHeight * 0.55
+          ? available
+          : window.innerHeight * 0.75) -
+        2 * parseFloat(style.paddingTop);
+      setFit(
+        Math.floor(
+          Math.min(
+            rect.width - 2 * parseFloat(style.paddingLeft),
+            height * ratio,
+          ),
+        ),
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    const main = el.closest("main");
+    if (main) observer.observe(main);
+    const header = document.querySelector("header");
+    if (header) observer.observe(header);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [ratio, failed, envelope]);
+  const shortSide = fit / Math.max(1, ratio);
+  const minZoom = Math.min(
+    100,
+    Math.max(50, Math.ceil(((envelope ? 240 : 320) / shortSide) * 4) * 25),
+  );
+  const zoom = Math.max(minZoom, requested);
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const target = el.querySelector("canvas");
+    if (!target || zoom <= 100) {
+      el.scrollTo(0, 0);
+      return;
+    }
+    const box = el.getBoundingClientRect(),
+      label = target.getBoundingClientRect();
+    el.scrollBy(
+      label.x + label.width / 2 - box.x - el.clientWidth / 2,
+      label.y + label.height / 2 - box.y - el.clientHeight / 2,
+    );
+  }, [zoom, fit, envelope]);
+  return { frame, fit, zoom, minZoom, setZoom };
+}
 
 export default function Preview({
   output,
@@ -39,7 +102,7 @@ export default function Preview({
   setEdge: (edge: boolean) => void;
 }) {
   const { sheet, labels } = output;
-  const [zoom, setZoom] = useState(100);
+
   const [raster, setRaster] = useState<{
     output: Output;
     page: number;
@@ -134,6 +197,11 @@ export default function Preview({
   const ratio = envelope
     ? sheet.envelopeWidth / sheet.envelopeHeight
     : sheet.paperWidth / sheet.paperHeight;
+  const { frame, fit, zoom, minZoom, setZoom } = usePreviewSize(
+    ratio,
+    envelope,
+    !!currentRaster && !currentRaster.canvas,
+  );
   const stampInset = position(5, sheet.envelopeWidth);
   const stampPosition = landscape
     ? { right: stampInset }
@@ -151,7 +219,10 @@ export default function Preview({
       >
         <Tabs
           value={view}
-          onChange={(_, next: typeof view) => setView(next)}
+          onChange={(_, next: typeof view) => {
+            setZoom(100);
+            setView(next);
+          }}
           aria-label="プレビューの種類"
           sx={{ borderBottom: 1, borderColor: "divider" }}
         >
@@ -198,7 +269,7 @@ export default function Preview({
           <Stack direction="row" alignItems="center">
             <Button
               aria-label="プレビューを縮小"
-              disabled={zoom <= 50}
+              disabled={zoom <= minZoom}
               onClick={() => setZoom(zoom - 25)}
             >
               −
@@ -208,10 +279,18 @@ export default function Preview({
             </Typography>
             <Button
               aria-label="プレビューを拡大"
-              disabled={zoom >= 200}
+              disabled={zoom >= 300}
               onClick={() => setZoom(zoom + 25)}
             >
               ＋
+            </Button>
+            <Button
+              onClick={() => {
+                setZoom(100);
+                frame.current?.scrollTo(0, 0);
+              }}
+            >
+              全体表示
             </Button>
           </Stack>
         </Stack>
@@ -238,19 +317,27 @@ export default function Preview({
             </Alert>
           ) : (
             <Box
+              ref={frame}
+              role="region"
+              aria-label="プレビュー表示領域"
+              tabIndex={0}
               aria-busy={!currentRaster}
               sx={(theme) => ({
                 bgcolor: "grey.200",
-                p: { xs: 1.5, sm: 2 },
+                p: 1.5,
                 borderRadius: 1,
                 overflow: "auto",
+                alignSelf: "start",
+                height: fit
+                  ? `calc(${fit / ratio}px + ${theme.spacing(3)})`
+                  : undefined,
                 ...theme.applyStyles("dark", { bgcolor: "grey.900" }),
               })}
             >
               <Box
                 sx={{
-                  width: `${zoom}%`,
-                  maxWidth: `calc(max(330px, 100dvh - ${envelope ? 422 : 350}px) * ${(ratio * zoom) / 100})`,
+                  width: `${(fit * zoom) / 100}px`,
+                  top: zoom < 100 ? `${(100 - zoom) / 2}%` : 0,
                   mx: "auto",
                   position: "relative",
                   bgcolor: "common.white",
@@ -478,6 +565,7 @@ export default function Preview({
                   key={i}
                   onClick={() => {
                     selectRow(rows[i]);
+                    setZoom(100);
                     setView("envelope");
                   }}
                   sx={{ textAlign: "left" }}

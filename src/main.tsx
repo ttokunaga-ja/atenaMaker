@@ -62,7 +62,7 @@ root.render(
                 display: "flex",
                 alignItems: "center",
                 gap: 1,
-                fontSize: "1.375rem",
+                fontSize: "clamp(1.375rem,1.72vw,1.625rem)",
                 fontWeight: 800,
                 minHeight: 44,
               }}
@@ -80,7 +80,7 @@ root.render(
               role="status"
               sx={{
                 order: { sm: 1 },
-                fontSize: "0.75rem",
+                fontSize: "clamp(0.75rem,0.95vw,0.9375rem)",
                 color: "text.secondary",
                 "&:empty": { display: "none" },
               }}
@@ -107,23 +107,20 @@ root.render(
                   aria-current={path === url ? "page" : undefined}
                   sx={{
                     minWidth: 44,
-                    minHeight: { xs: 44, sm: 48 },
+                    minHeight: "clamp(48px,3.5vw,56px)",
                     whiteSpace: "nowrap",
                     ml: url === "/guide" ? "auto" : 0,
                     borderRadius: 0,
                     borderBottom: 3,
                     borderColor: path === url ? "primary.main" : "transparent",
                     px: { xs: 0.5, sm: 1.25 },
-                    fontSize: {
-                      xs: "clamp(0.875rem,4vw,1rem)",
-                      sm: "1rem",
-                    },
+                    fontSize: "clamp(1rem,1.25vw,1.25rem)",
                     color: path === url ? "primary.main" : "text.secondary",
                     bgcolor: path === url ? "action.selected" : "transparent",
                   }}
                 >
                   {url === "/guide" && (
-                    <HelpOutline sx={{ mr: 0.75, fontSize: 18 }} />
+                    <HelpOutline sx={{ mr: 0.75, fontSize: "1.125em" }} />
                   )}
                   {title}
                 </Button>

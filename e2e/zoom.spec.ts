@@ -9,7 +9,9 @@ test("header remains readable and usable down to a 320px viewport", async ({
     await expect(
       page.getByText("オフライン利用可", { exact: true }),
     ).toBeVisible();
-    for (const width of [1280, 1024, 853, 640, 600, 599, 427, 320]) {
+    for (const width of [
+      2560, 1600, 1440, 1280, 1024, 853, 640, 600, 599, 427, 320,
+    ]) {
       await page.setViewportSize({ width, height: Math.round(width * 0.7) });
       const header = page.getByRole("banner");
       const links = header.getByRole("link");
@@ -38,7 +40,14 @@ test("header remains readable and usable down to a 320px viewport", async ({
       for (const r of result) {
         expect(r.inside, path + width + JSON.stringify(r)).toBe(true);
         expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
-        expect(r.font).toBeGreaterThanOrEqual(width >= 600 ? 16 : 14);
+        expect(r.font).toBeGreaterThanOrEqual(16);
+      }
+      for (const item of result.slice(1)) {
+        expect(item.font).toBeCloseTo(Math.min(20, Math.max(16, width / 80)));
+        expect(item.height).toBeCloseTo(
+          Math.min(56, Math.max(48, width * 0.035)),
+          0,
+        );
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -49,37 +58,55 @@ test("header remains readable and usable down to a 320px viewport", async ({
     await expect(page.locator("footer")).toHaveCount(0);
   }
 });
-test("preview zoom scales only the canvas and stops at 50% and 200%", async ({
+test("fit, dimension-dependent zoom limits and internal scrolling", async ({
   page,
 }) => {
   await page.goto("/");
   await page.locator("input[type=file]").setInputFiles("public/sample.csv");
-  const canvas = page.locator("canvas");
-  const inc = page.getByLabel("プレビューを拡大"),
+  const canvas = page.locator("canvas"),
+    inc = page.getByLabel("プレビューを拡大"),
     dec = page.getByLabel("プレビューを縮小");
-  for (const width of [1280, 320]) {
-    await page.setViewportSize({ width, height: 800 });
+  const width = () => canvas.evaluate((c) => c.getBoundingClientRect().width);
+  for (const [w, h] of [
+    [1280, 813],
+    [320, 640],
+    [1920, 1350],
+  ]) {
+    await page.setViewportSize({ width: w, height: h });
     for (const name of ["封筒プレビュー", "用紙配置"]) {
       await page.getByRole("tab", { name }).click();
       await expect(canvas).toBeVisible();
-      const measure = () =>
-        canvas.evaluate((el) => el.getBoundingClientRect().width);
-      const base = await measure();
-      let previous = 100;
-      for (const level of [
-        125, 150, 175, 200, 175, 150, 125, 100, 75, 50, 75, 100,
-      ]) {
-        await (level > previous ? inc : dec).click();
-        previous = level;
-        expect(Math.abs((await measure()) - (base * level) / 100)).toBeLessThan(
-          1,
+      const envelope = name === "封筒プレビュー";
+      const base = await width();
+      if (w === 1280) {
+        expect(base).toBeGreaterThan(envelope ? 180 : 355);
+        const bottom = await canvas.evaluate(
+          (el) => el.parentElement!.getBoundingClientRect().bottom + scrollY,
         );
-        if (level === 200) await expect(inc).toBeDisabled();
-        if (level === 50) await expect(dec).toBeDisabled();
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth),
-        ).toBeLessThanOrEqual(width);
+        expect(bottom).toBeLessThanOrEqual(h);
       }
+      const minimum = Math.min(
+        100,
+        Math.max(50, Math.ceil(((envelope ? 180 : 320) / base) * 4) * 25),
+      );
+      for (let z = 100; z > minimum; z -= 25) await dec.click();
+      await expect(dec).toBeDisabled();
+      expect(await width()).toBeCloseTo((base * minimum) / 100, 0);
+      for (let z = minimum + 25; z <= 300; z += 25) {
+        await inc.click();
+        expect(await width()).toBeCloseTo((base * z) / 100, 0);
+      }
+      await expect(inc).toBeDisabled();
+      const area = page.getByLabel("プレビュー表示領域");
+      expect(
+        await area.evaluate((el) => el.scrollHeight > el.clientHeight),
+      ).toBe(true);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(w);
+      await page.getByRole("button", { name: "全体表示" }).click();
+      expect(await width()).toBeCloseTo(base, 0);
+      expect(await area.evaluate((el) => el.scrollLeft + el.scrollTop)).toBe(0);
     }
   }
 });
