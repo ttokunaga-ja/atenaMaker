@@ -1,5 +1,5 @@
 import { degrees, type PDFFont, type PDFPage } from "pdf-lib";
-import { honorific, normalizeZip, type Row } from "./csv";
+import { honorific, displayZip, type Row } from "./csv";
 
 const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
 const words = new Intl.Segmenter("ja", { granularity: "word" });
@@ -52,7 +52,6 @@ function fieldsFor(
   organization: boolean,
   sender: boolean,
 ): Field[] {
-  const zip = normalizeZip(row.郵便番号);
   const suffix = sender ? "" : honorific(row);
   const fields: Field[] = [];
   const add = (
@@ -84,7 +83,7 @@ function fieldsFor(
   };
   add(
     "郵便番号",
-    `〒${zip.slice(0, 3)}-${zip.slice(3)}`,
+    displayZip(row.郵便番号),
     sender ? 9 : 12,
     sender ? 7 : 10,
     sender ? 10 : 12,

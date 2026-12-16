@@ -20,10 +20,22 @@ export const empty = (): Row => ({
   氏名: "",
   敬称: "",
 });
+const halfWidth = (s: string) =>
+  s.replace(/[０-９Ａ-Ｚａ-ｚ]/gu, (c) =>
+    String.fromCharCode(c.charCodeAt(0) - 0xfee0),
+  );
+const separators = /[-‐‑‒–—―−－﹣ーｰ]/gu;
 export const normalizeZip = (s: string) =>
-  s
-    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248))
-    .replace(/[-－‐ー\s]/g, "");
+  halfWidth(s).replace(/\s/gu, "").replace(/^〒/u, "").replace(separators, "");
+export const displayZip = (value: string) =>
+  normalizeZip(value).replace(/^(\d{3})(\d{4})$/, "〒$1-$2");
+export const normalizeAddress = (s: string) =>
+  halfWidth(s).replace(separators, (mark, index, text) =>
+    mark === "－" ||
+    (/\d/u.test(text[index - 1]) && /\d/u.test(text[index + 1]))
+      ? "-"
+      : mark,
+  );
 const honorificSuffix = /(様|御中|殿|先生)$/u;
 export const hasHonorific = (r: Row) =>
   [r.氏名, r.部署名, r.法人名].some((value) =>
@@ -90,9 +102,7 @@ export async function readCsv(file: File) {
     const row = empty();
     for (const key of columns)
       row[key] = cells[keys.indexOf(key)]?.trim() || row[key];
-    const zip = normalizeZip(row.郵便番号);
-    if (/^\d{7}$/.test(zip))
-      row.郵便番号 = zip.slice(0, 3) + "-" + zip.slice(3);
+    row.郵便番号 = normalizeZip(row.郵便番号);
     lines.set(row, start);
     rows.push(row);
   }
@@ -100,7 +110,11 @@ export async function readCsv(file: File) {
   return rows;
 }
 export const encode = (rows: Row[]) =>
-  "\ufeff" + Papa.unparse(rows, { columns: [...columns], newline: "\r\n" });
+  "\ufeff" +
+  Papa.unparse(
+    rows.map((row) => ({ ...row, 郵便番号: normalizeZip(row.郵便番号) })),
+    { columns: [...columns], newline: "\r\n" },
+  );
 export function exportCsv(rows: Row[]) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(

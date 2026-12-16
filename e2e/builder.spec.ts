@@ -98,7 +98,9 @@ test("reimports and edits each address input type without losing address or orga
         contact,
         anotherContact.replace("管理部", "発送部"),
         individual,
-      ].join("\r\n"),
+      ]
+        .join("\r\n")
+        .replace(/^100-/gm, "100"),
   );
 });
 
@@ -121,4 +123,72 @@ test("postal dictionary failure offers a retry that fills the address", async ({
   await expect(page.getByLabel("都道府県")).toHaveValue("東京都");
   await expect(page.getByLabel("市区町村")).toHaveValue("千代田区");
   await expect(page.getByLabel("町域")).toHaveValue("千代田");
+});
+
+test("normalizes pasted address fields and preserves Japanese text on save and edit", async ({
+  page,
+}) => {
+  await page.route("**/postal.json", (r) =>
+    r.fulfill({
+      json: {
+        date: "2026-01",
+        addresses: { "0123456": [["北海道", "見本市", "第２町"]] },
+      },
+    }),
+  );
+  await page.goto("/csv");
+  const zip = page.getByLabel("郵便番号");
+  await zip.fill("〒 ０１２−３４５６　");
+  await expect(zip).toHaveValue("0123456");
+  await expect(page.getByLabel("町域")).toHaveValue("第2町");
+  await page.getByLabel("番地").fill("１－２ー３");
+  await expect(page.getByLabel("番地")).toHaveValue("1-2-3");
+  await page.getByLabel("建物名").fill("コーポＡ棟１０１号室");
+  await expect(page.getByLabel("建物名")).toHaveValue("コーポA棟101号室");
+  await page.getByLabel("氏名").fill("山田 Ａ");
+  await page.getByText("一覧に追加").click();
+  await page.getByRole("button", { name: "編集" }).click();
+  await expect(zip).toHaveValue("0123456");
+  const address = page.getByLabel("住所1（都道府県から番地まで）");
+  await expect(address).toHaveValue("北海道見本市第2町1-2-3");
+  await address.fill("北海道見本市第３町２‐３");
+  await expect(address).toHaveValue("北海道見本市第3町2-3");
+  await page.getByText("変更を反映").click();
+  const file = page.waitForEvent("download");
+  await page.getByText("CSVを保存").click();
+  expect(await readFile(await (await file).path(), "utf8")).toContain(
+    "0123456,北海道見本市第3町2-3,コーポA棟101号室,,,,山田 Ａ,",
+  );
+});
+
+test("waits for composition and preserves the caret during postal edits", async ({
+  page,
+}) => {
+  await page.goto("/csv");
+  const zip = page.getByLabel("郵便番号");
+  await zip.focus();
+  await zip.dispatchEvent("compositionstart", { data: "" });
+  await zip.evaluate((el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(el, "０１２−５");
+    el.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        isComposing: true,
+        inputType: "insertCompositionText",
+        data: "０１２−５",
+      }),
+    );
+  });
+  await expect(zip).toHaveValue("０１２−５");
+  await zip.dispatchEvent("compositionend", { data: "０１２−５" });
+  await expect(zip).toHaveValue("0125");
+  await zip.press("ArrowLeft");
+  await page.keyboard.insertText("－３４");
+  await expect(zip).toHaveValue("012345");
+  expect(await zip.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(
+    5,
+  );
 });

@@ -5,6 +5,8 @@ import {
   exportCsv,
   hasHonorific,
   normalizeZip,
+  displayZip,
+  normalizeAddress,
   readCsv,
   type Row,
 } from "./csv";
@@ -42,6 +44,19 @@ const blankAddress: Address = ["", "", ""];
 function kindOf(row: Row): Kind {
   if (!row.法人名) return "個人";
   return row.氏名 ? "法人担当者" : "法人";
+}
+
+function cleanInput(input: HTMLInputElement, normalize: (s: string) => string) {
+  const raw = input.value,
+    value = normalize(raw);
+  if (raw !== value) {
+    const caret = normalize(
+      raw.slice(0, input.selectionStart ?? raw.length),
+    ).length;
+    input.value = value;
+    input.setSelectionRange(caret, caret);
+  }
+  return value;
 }
 
 export default function Builder() {
@@ -112,7 +127,11 @@ export default function Builder() {
   function openRow(row: Row = empty(), index: number | null = null) {
     clearSearch();
     setEditing(index);
-    setDraft({ ...row });
+    setDraft({
+      ...row,
+      住所1: normalizeAddress(row.住所1),
+      住所2: normalizeAddress(row.住所2),
+    });
     setKind(kindOf(row));
     setWholeAddress(index !== null);
     setAddress(blankAddress);
@@ -135,7 +154,11 @@ export default function Builder() {
   }
 
   function applyAddress(candidate: Address) {
-    setAddress(candidate);
+    setAddress([
+      normalizeAddress(candidate[0]),
+      normalizeAddress(candidate[1]),
+      normalizeAddress(candidate[2]),
+    ]);
     setDraftDirty(true);
   }
 
@@ -195,10 +218,6 @@ export default function Builder() {
     event.preventDefault();
     const row = {
       ...draft,
-      郵便番号: normalizeZip(draft.郵便番号).replace(
-        /^(\d{3})(\d{4})$/,
-        "$1-$2",
-      ),
       住所1: wholeAddress
         ? draft.住所1.trim()
         : [...address, number].map((part) => part.trim()).join(""),
@@ -251,7 +270,36 @@ export default function Builder() {
     else deleteRow();
   }
 
+  const composing = useRef(false);
+  function addressInput(
+    update: (value: string, confirmed: boolean) => void,
+    normalize = normalizeAddress,
+  ) {
+    return {
+      onCompositionStart: () => {
+        composing.current = true;
+      },
+      onCompositionEnd: (event: React.CompositionEvent<HTMLElement>) => {
+        composing.current = false;
+        update(cleanInput(event.target as HTMLInputElement, normalize), true);
+      },
+      onChange: (
+        event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+      ) => {
+        const input = event.target as HTMLInputElement;
+        update(
+          composing.current ? input.value : cleanInput(input, normalize),
+          !composing.current,
+        );
+      },
+    };
+  }
   function field(key: keyof Row, label: string = key, required = false) {
+    const update = (value: string) => {
+      setDraft((current) => ({ ...current, [key]: value }));
+      setDraftDirty(true);
+      inputId.current++;
+    };
     return (
       <TextField
         key={key}
@@ -263,12 +311,12 @@ export default function Builder() {
         }
         required={required}
         fullWidth
-        onChange={(event) => {
-          const value = event.target.value;
-          setDraft((current) => ({ ...current, [key]: value }));
-          setDraftDirty(true);
-          inputId.current++;
-        }}
+        {...(key === "住所1" || key === "住所2"
+          ? addressInput(update)
+          : {
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+                update(e.target.value),
+            })}
       />
     );
   }
@@ -421,16 +469,14 @@ export default function Builder() {
                 fullWidth
                 slotProps={{ htmlInput: { inputMode: "numeric" } }}
                 value={draft.郵便番号}
-                placeholder="100-0001"
-                onChange={(event) => {
-                  const value = event.target.value;
+                placeholder="1000001"
+                {...addressInput((value, confirmed) => {
                   setDraft((current) => ({ ...current, 郵便番号: value }));
                   setDraftDirty(true);
                   inputId.current++;
                   clearSearch();
-                  const zip = normalizeZip(value);
-                  if (/^\d{7}$/.test(zip)) void lookup(zip);
-                }}
+                  if (confirmed && /^\d{7}$/.test(value)) void lookup(value);
+                }, normalizeZip)}
               />
               <Button
                 variant="outlined"
@@ -495,15 +541,14 @@ export default function Builder() {
                       required
                       fullWidth
                       value={address[index]}
-                      onChange={(event) => {
-                        const value = event.target.value;
+                      {...addressInput((value) => {
                         setAddress((current) =>
                           index === 0
                             ? [value, current[1], current[2]]
                             : [current[0], value, current[2]],
                         );
                         setDraftDirty(true);
-                      }}
+                      })}
                     />
                   ))}
                 </Stack>
@@ -512,20 +557,19 @@ export default function Builder() {
                     label="町域"
                     fullWidth
                     value={address[2]}
-                    onChange={(event) => {
-                      const value = event.target.value;
+                    {...addressInput((value) => {
                       setAddress((current) => [current[0], current[1], value]);
                       setDraftDirty(true);
-                    }}
+                    })}
                   />
                   <TextField
                     label="番地"
                     fullWidth
                     value={number}
-                    onChange={(event) => {
-                      setNumber(event.target.value);
+                    {...addressInput((value) => {
+                      setNumber(value);
                       setDraftDirty(true);
-                    }}
+                    })}
                   />
                 </Stack>
               </>
@@ -628,7 +672,7 @@ export default function Builder() {
                       </Box>
                       <Box>
                         <Typography variant="body2" color="text.secondary">
-                          {row.郵便番号 && `〒${row.郵便番号}`}
+                          {displayZip(row.郵便番号)}
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
                           {row.住所1}

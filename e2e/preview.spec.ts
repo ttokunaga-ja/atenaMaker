@@ -124,3 +124,24 @@ test("a protected address too tall for a short sender label blocks export and re
   await expect(save).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("mixed postal formats are accepted together for PDF export", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "zip.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "郵便番号,住所1,氏名\n0123456,見本町1-2,見本太郎\n０１２－３４５６,見本町1-2,見本太郎",
+      ),
+    });
+  const save = page.getByRole("link", { name: "PDFを保存" });
+  await expect(save).toBeVisible();
+  await expect(page.getByText("1 / 2 枚目")).toBeVisible();
+  await page.getByRole("button", { name: "次のラベル" }).click();
+  await expect(page.getByText("2 / 2 枚目")).toBeVisible();
+  await expect(page.locator("canvas")).toBeVisible();
+});

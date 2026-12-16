@@ -6,6 +6,7 @@ import {
   honorific,
   empty,
   normalizeZip,
+  normalizeAddress,
   lineOf,
 } from "./csv";
 const read = (s: string) => readCsv(new File([s], "test.csv"));
@@ -14,7 +15,7 @@ it("reads minimal reordered input, skips blank rows and preserves zeros", async 
     '氏名,住所1,extra,郵便番号\n\n山田,"北,町",a,０１２-３４５６',
   );
   expect(rows).toHaveLength(1);
-  expect(normalizeZip(rows[0].郵便番号)).toBe("0123456");
+  expect(rows[0].郵便番号).toBe("0123456");
   expect(errors(rows[0])).toEqual([]);
   expect(honorific(rows[0])).toBe("様");
   expect(encode(rows).startsWith("\ufeff郵便番号")).toBe(true);
@@ -52,7 +53,7 @@ it("reads Shift_JIS without corrupting leading zeroes", async () => {
   expect(rows[0]).toMatchObject({
     氏名: "見本",
     住所1: "札幌市",
-    郵便番号: "060-0000",
+    郵便番号: "0600000",
   });
 });
 
@@ -62,7 +63,7 @@ it("keeps the physical line numbers after blank records and quoted CRLF", async 
   );
   expect(rows.map(lineOf)).toEqual([3, 6]);
   expect(rows.map((row) => row.法人名)).toEqual(['会社 "北"', "会社南"]);
-  expect(rows[0]).toMatchObject({ 郵便番号: "012-3456" });
+  expect(rows[0]).toMatchObject({ 郵便番号: "0123456" });
   expect(rows.flatMap(errors)).toEqual([]);
 });
 
@@ -96,9 +97,10 @@ it("round-trips UTF-8 BOM and CSV punctuation across all standard columns", asyn
   };
   const exported = encode([record]);
   expect(exported).toBe(
-    '\ufeff郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称\r\n012-3456,北海道北町1-2,"ビル ""北"", 101",株式会社見本,総務部,部長,山田 花子,先生',
+    '\ufeff郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称\r\n0123456,北海道北町1-2,"ビル ""北"", 101",株式会社見本,総務部,部長,山田 花子,先生',
   );
-  expect(await read(exported)).toEqual([record]);
+  expect(await read(exported)).toEqual([{ ...record, 郵便番号: "0123456" }]);
+  expect(record.郵便番号).toBe("012-3456");
 });
 
 it("rejects invalid bytes in both supported input encodings", async () => {
@@ -154,4 +156,13 @@ it("drops legacy purpose when reading a CSV", async () => {
   );
   expect(row).not.toHaveProperty("種別");
   expect(honorific(row)).toBe("様");
+});
+
+it("keeps invalid zip characters for validation and preserves long vowels in addresses", () => {
+  expect(normalizeZip(" 〒０１２　ー ３４５６")).toBe("0123456");
+  expect(normalizeZip("０１２-３４５６７")).toBe("01234567");
+  expect(normalizeZip("１２３Ａ４５６７")).toBe("123A4567");
+  expect(normalizeAddress("コーポＡＢＣ１２ー３−４　ｂ棟")).toBe(
+    "コーポABC12-3-4　b棟",
+  );
 });
