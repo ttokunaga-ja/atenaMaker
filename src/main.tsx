@@ -8,7 +8,6 @@ import {
   Container,
   CssBaseline,
   Link,
-  Stack,
   ThemeProvider,
   Toolbar,
 } from "@mui/material";
@@ -38,7 +37,7 @@ root.render(
           bgcolor: "background.default",
           borderBottom: 1,
           borderColor: "divider",
-          backdropFilter: "blur(16px)",
+          "@media (max-height: 500px)": { position: "static" },
         }}
       >
         <Container
@@ -51,8 +50,8 @@ root.render(
             sx={{
               minHeight: { md: 64 },
               justifyContent: "space-between",
-              gap: { xs: 0, sm: 2 },
-              flexWrap: { xs: "wrap", sm: "nowrap" },
+              columnGap: { xs: 0, sm: 1, md: 2 },
+              flexWrap: "wrap",
             }}
           >
             <Link
@@ -63,7 +62,7 @@ root.render(
                 display: "flex",
                 alignItems: "center",
                 gap: 1,
-                fontSize: 22,
+                fontSize: "1.375rem",
                 fontWeight: 800,
                 minHeight: 44,
               }}
@@ -76,12 +75,23 @@ root.render(
               </span>
             </Link>
             <Box
+              component="span"
+              id="offline"
+              role="status"
+              sx={{
+                order: { sm: 1 },
+                fontSize: "0.75rem",
+                color: "text.secondary",
+                "&:empty": { display: "none" },
+              }}
+            />
+            <Box
               component="nav"
               aria-label="メイン"
               sx={{
                 display: "flex",
                 justifyContent: "space-between",
-                flex: { sm: 1 },
+                flex: { sm: "1 0 auto" },
                 width: { xs: "100%", sm: "auto" },
                 gap: { xs: 0, md: 1 },
               }}
@@ -96,16 +106,17 @@ root.render(
                   href={url}
                   aria-current={path === url ? "page" : undefined}
                   sx={{
-                    minWidth: 0,
-                    minHeight: 44,
+                    minWidth: 44,
+                    minHeight: { xs: 44, sm: 48 },
+                    whiteSpace: "nowrap",
                     ml: url === "/guide" ? "auto" : 0,
                     borderRadius: 0,
                     borderBottom: 3,
                     borderColor: path === url ? "primary.main" : "transparent",
                     px: { xs: 0.5, sm: 1.25 },
                     fontSize: {
-                      xs: "clamp(0.75rem,3.55vw,0.875rem)",
-                      sm: "0.875rem",
+                      xs: "clamp(0.875rem,4vw,1rem)",
+                      sm: "1rem",
                     },
                     color: path === url ? "primary.main" : "text.secondary",
                     bgcolor: path === url ? "action.selected" : "transparent",
@@ -143,43 +154,6 @@ root.render(
           )}
         </Suspense>
       </Container>
-      <Stack
-        component="footer"
-        direction="row"
-        sx={{
-          justifyContent: "flex-end",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: 1.5,
-          px: { xs: 2, md: 4 },
-          py: 0.5,
-          color: "text.secondary",
-          typography: "body2",
-          borderTop: 1,
-          borderColor: "divider",
-        }}
-      >
-        {(["/terms", "/privacy"] as const).map((url) => (
-          <Link
-            key={url}
-            href={url}
-            color="inherit"
-            underline="hover"
-            sx={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}
-          >
-            {documents[url]}
-          </Link>
-        ))}
-        <Box
-          component="span"
-          id="offline"
-          sx={{
-            color: "primary.main",
-            fontWeight: 700,
-            "&:empty": { display: "none" },
-          }}
-        />
-      </Stack>
     </Box>
   </ThemeProvider>,
 );

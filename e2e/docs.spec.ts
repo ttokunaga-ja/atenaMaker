@@ -41,7 +41,7 @@ test("terms and privacy remain available after the document cache is ready", asy
     page.getByRole("heading", { level: 1, name: "利用規約" }),
   ).toBeVisible();
   await page
-    .getByRole("contentinfo")
+    .getByRole("navigation", { name: "文書" })
     .getByRole("link", { name: "プライバシーポリシー" })
     .click();
   await expect(
