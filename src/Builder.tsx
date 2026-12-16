@@ -37,6 +37,8 @@ import {
   Typography,
 } from "@mui/material";
 import DragIndicator from "@mui/icons-material/DragIndicator";
+import Keyboard from "@mui/icons-material/Keyboard";
+import { postalDigits, usePostalEditor } from "./usePostalEditor";
 import Add from "@mui/icons-material/Add";
 import Edit from "@mui/icons-material/Edit";
 import MoreVert from "@mui/icons-material/MoreVert";
@@ -54,12 +56,11 @@ function kindOf(row: Row): Kind {
 }
 
 function cleanPostal(input: HTMLInputElement) {
-  const digits = (text: string) => normalizeZip(text).replace(/\D/g, "");
   const raw = input.value;
   const caret = input.selectionStart ?? raw.length;
   // Keep the digits after the caret when inserting into a full postal code.
-  const suffix = digits(raw.slice(caret)).slice(0, 7);
-  const prefix = digits(raw.slice(0, caret)).slice(0, 7 - suffix.length);
+  const suffix = postalDigits(raw.slice(caret)).slice(0, 7);
+  const prefix = postalDigits(raw.slice(0, caret)).slice(0, 7 - suffix.length);
   const value = prefix + suffix;
   if (raw !== value) {
     input.value = value;
@@ -111,6 +112,11 @@ export default function Builder() {
   const searchId = useRef(0);
   const confirmedZip = useRef("");
   const inputId = useRef(0);
+  const [postalOpen, setPostalOpen] = useState(false);
+  const editor = usePostalEditor((value) => {
+    setPostalOpen(value.length > 0 && value.length < 7);
+    updatePostal(value, true);
+  });
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -154,6 +160,8 @@ export default function Builder() {
   function openRow(row: Row = empty(), index: number | null = null) {
     clearSearch();
     setEditing(index);
+    editor.reset();
+    setPostalOpen(false);
     confirmedZip.current = row.郵便番号;
     setDraft({
       ...row,
@@ -448,6 +456,9 @@ export default function Builder() {
                 freeSolo
                 fullWidth
                 openOnFocus
+                open={postalOpen}
+                onOpen={() => setPostalOpen(true)}
+                onClose={() => setPostalOpen(false)}
                 disableClearable
                 sx={{ minWidth: 0 }}
                 options={suggestions}
@@ -458,7 +469,7 @@ export default function Builder() {
                 }
                 onChange={(_, item, reason) => {
                   if (reason === "selectOption" && typeof item !== "string")
-                    updatePostal(item.code, true);
+                    editor.select(item.code);
                 }}
                 renderOption={({ key, ...props }, item) => (
                   <Box
@@ -481,11 +492,29 @@ export default function Builder() {
                   <TextField
                     {...params}
                     label="郵便番号"
+                    inputRef={editor.inputRef}
+                    InputProps={{
+                      ...params.InputProps,
+                      endAdornment: !editor.touch && (
+                        <IconButton
+                          size="small"
+                          title={
+                            editor.direct
+                              ? "通常入力に切り替え"
+                              : "数字キー入力に切り替え"
+                          }
+                          onClick={editor.toggle}
+                        >
+                          <Keyboard fontSize="small" />
+                        </IconButton>
+                      ),
+                    }}
                     required
                     type="text"
                     inputProps={{
                       ...params.inputProps,
-                      inputMode: "numeric",
+                      ...editor.handlers,
+                      inputMode: editor.direct ? "none" : "numeric",
                       pattern: "[0-9]{7}",
                       autoComplete: "off",
                       autoCorrect: "off",
@@ -493,17 +522,32 @@ export default function Builder() {
                       spellCheck: false,
                     }}
                     placeholder="1000001"
-                    {...addressInput(updatePostal, cleanPostal)}
+                    {...(editor.direct
+                      ? {}
+                      : addressInput(updatePostal, cleanPostal))}
                   />
                 )}
               />
               <Button
                 variant="outlined"
                 startIcon={<Search />}
-                sx={{ flexShrink: 0 }}
+                aria-label="住所検索"
+                sx={{
+                  flexShrink: 0,
+                  minWidth: 44,
+                  "@media (max-width:400px)": {
+                    px: 1,
+                    "& .MuiButton-startIcon": { m: 0 },
+                  },
+                }}
                 onClick={() => void lookup()}
               >
-                住所検索
+                <Box
+                  component="span"
+                  sx={{ "@media (max-width:400px)": { display: "none" } }}
+                >
+                  住所検索
+                </Box>
               </Button>
             </Stack>
             {lookupStatus && (
@@ -730,11 +774,7 @@ export default function Builder() {
                 startIcon={<Add />}
                 onClick={() => {
                   formRef.current?.scrollIntoView({ block: "start" });
-                  formRef.current
-                    ?.querySelector<HTMLInputElement>(
-                      'input[inputmode="numeric"]',
-                    )
-                    ?.focus({ preventScroll: true });
+                  editor.inputRef.current?.focus({ preventScroll: true });
                 }}
               >
                 住所を追加

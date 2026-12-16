@@ -10,7 +10,9 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
   });
   await page.goto("/csv");
   await page.getByLabel("氏名").fill("見本太郎");
-  await page.getByLabel("郵便番号").fill("1000001");
+  await page
+    .getByRole("combobox", { name: "郵便番号" })
+    .pressSequentially("1000001");
   await expect(page.getByLabel("都道府県")).toHaveValue("東京都");
   await page.getByLabel("番地").fill("1-2-3");
   await page.getByText("一覧に追加").click();
@@ -23,7 +25,9 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
   await expect(page.getByText("オフライン利用可")).toHaveCount(0);
   await context.setOffline(true);
   await page.reload();
-  await page.getByLabel("郵便番号").fill("1000001");
+  await page
+    .getByRole("combobox", { name: "郵便番号" })
+    .pressSequentially("1000001");
   await expect(page.getByLabel("都道府県")).toHaveValue("東京都");
   await context.setOffline(false);
   page.on("dialog", (d) => d.accept());
@@ -91,6 +95,7 @@ test("builder handles multiple candidates, editing and duplicate management", as
   await page.getByLabel("氏名").fill("架空花子");
   await page.getByLabel("番地").fill("123");
   await page.getByLabel("建物名").fill("見本ビル");
+  await page.getByRole("button", { name: "通常入力に切り替え" }).click();
   await page.getByLabel("郵便番号").fill("４５２０９６２");
   await expect(page.getByLabel("住所候補")).toBeVisible();
   await expect(page.locator("form").getByRole("status")).toHaveCount(0);
