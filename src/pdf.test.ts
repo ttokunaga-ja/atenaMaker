@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFPage } from "pdf-lib";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Row } from "./csv";
 import { generate } from "./pdf";
@@ -15,7 +15,14 @@ const row: Row = {
   氏名: "山田太郎",
   敬称: "",
 };
-const settings = { faces: 8, lines: true, font: "sans", size: 16 } as const;
+const settings = {
+  paper: "A4",
+  vertical: false,
+  faces: 8,
+  lines: true,
+  font: "sans",
+  size: 16,
+} as const;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -55,4 +62,72 @@ test("rejects a label that cannot fit even after wrapping and reducing the font 
       font: "serif",
     }),
   ).rejects.toThrow(/1.*収まりません/);
+});
+
+test.each([
+  ["A3", 297, 420],
+  ["A4", 210, 297],
+  ["A5", 148, 210],
+  ["B5", 182, 257],
+] as const)("uses actual %s dimensions on every page", async (paper, w, h) => {
+  localFonts();
+  const bytes = await generate(Array(9).fill(row), {
+    ...settings,
+    paper,
+    vertical: true,
+  });
+  const pages = (await PDFDocument.load(bytes)).getPages();
+  expect(pages).toHaveLength(2);
+  for (const page of pages) {
+    expect((page.getWidth() * 25.4) / 72).toBeCloseTo(w);
+    expect((page.getHeight() * 25.4) / 72).toBeCloseTo(h);
+  }
+});
+test("vertical text flows down and left with horizontal zip and rotated long vowel", async () => {
+  localFonts();
+  const spy = vi.spyOn(PDFPage.prototype, "drawText");
+  try {
+    await generate([{ ...row, 住所1: "東京都", 住所2: "メゾーン" }], {
+      ...settings,
+      vertical: true,
+    });
+    const calls = spy.mock.calls;
+    expect(calls[0][0]).toBe("〒012-3456");
+    const at = (s: string) => calls.find(([text]) => text === s)![1]!;
+    expect(at("東").x).toBeCloseTo(at("京").x!);
+    expect(at("東").y).toBeGreaterThan(at("京").y!);
+    expect(at("メ").x).toBeLessThan(at("東").x!);
+    expect(at("山").x).toBeLessThan(at("メ").x!);
+    expect(at("ー").rotate).toMatchObject({ angle: -90 });
+    expect(at("様").y).toBeLessThan(at("郎").y!);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("keeps a short department and its honorific together on A5", async () => {
+  localFonts();
+  const spy = vi.spyOn(PDFPage.prototype, "drawText");
+  try {
+    await generate(
+      [
+        {
+          ...row,
+          住所1: "見本県見本市二丁目3番4号",
+          住所2: "",
+          法人名: "株式会社サンプル",
+          部署名: "営業部",
+          氏名: "",
+        },
+      ],
+      { ...settings, paper: "A5", vertical: true },
+    );
+    const xs = spy.mock.calls
+      .filter(([c]) => "営業部御中".includes(c))
+      .map(([, pos]) => pos!.x);
+    expect(xs).toHaveLength(5);
+    expect(new Set(xs).size).toBe(1);
+  } finally {
+    spy.mockRestore();
+  }
 });

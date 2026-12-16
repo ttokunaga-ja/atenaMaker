@@ -66,13 +66,11 @@ test("print has no address form or dictionary and requires explicit exclusion", 
   context.on("request", (r) => urls.push(r.url()));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "test.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from("氏名,郵便番号,住所1\n見本,123,町\n太郎,0123456,町"),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "test.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("氏名,郵便番号,住所1\n見本,123,町\n太郎,0123456,町"),
+  });
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.locator("form")).toHaveCount(0);
   await page.getByLabel(/2行目/).uncheck();
@@ -112,4 +110,42 @@ test("builder handles multiple candidates, editing and duplicate management", as
   page.on("dialog", (d) => d.accept());
   await page.getByText("全消去").click();
   await expect(page.locator("ol li")).toHaveCount(0);
+});
+
+test("paper and direction changes update preview and downloaded pages", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles("public/sample.csv");
+  await expect(page.getByLabel("用紙サイズ")).toHaveValue("A4");
+  await expect(page.getByLabel("文字方向")).toHaveValue("horizontal");
+  await page.getByLabel("文字方向").selectOption("vertical");
+  for (const [paper, w, h] of [
+    ["A4", 210, 297],
+    ["A3", 297, 420],
+    ["A5", 148, 210],
+    ["B5", 182, 257],
+  ] as const) {
+    await page.getByLabel("用紙サイズ").selectOption(paper);
+    await expect(page.getByText(paper + "用紙 1枚")).toBeVisible();
+    await expect
+      .poll(() =>
+        page
+          .locator("canvas")
+          .evaluateAll((c) =>
+            c.length ? (c[0] as HTMLCanvasElement).width : 0,
+          ),
+      )
+      .toBeCloseTo(((w * 72) / 25.4) * 1.6, -1);
+    const download = page.waitForEvent("download");
+    await page.getByText("PDFを保存").click();
+    const file = await download;
+    const doc = await PDFDocument.load(await readFile(await file.path()));
+    expect((doc.getPage(0).getWidth() * 25.4) / 72).toBeCloseTo(w);
+    expect((doc.getPage(0).getHeight() * 25.4) / 72).toBeCloseTo(h);
+    if (testInfo.project.name === "chrome")
+      await file.saveAs(testInfo.outputPath(paper + ".pdf"));
+  }
+  await page.getByLabel("文字方向").selectOption("horizontal");
+  await expect(page.locator("canvas")).toBeVisible();
 });

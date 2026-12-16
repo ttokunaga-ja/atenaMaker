@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { readCsv, errors, lineOf, type Row } from "./csv";
-import { generate } from "./pdf";
+import { generate, papers, type Settings } from "./pdf";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 GlobalWorkerOptions.workerSrc = worker;
@@ -69,9 +69,11 @@ function Preview({ output }: { output: Output }) {
     </>
   );
 }
-const options = {
+const options: Settings = {
+  paper: "A4",
+  vertical: false,
   faces: 8,
-  font: "sans" as "sans" | "serif",
+  font: "sans",
   size: 16,
   lines: true,
 };
@@ -168,7 +170,7 @@ export default function Print() {
     return (
       <section className="intro">
         {pick}
-        <span className="eyebrow">A4 普通紙　 /　 宛名ラベル</span>
+        <span className="eyebrow">A3・A4・A5・B5 普通紙　 /　 宛名ラベル</span>
         <h1>CSVから宛名ラベルを作成</h1>
         <p className="muted">
           印刷して、切り取って、貼るだけ。専用の用紙は不要です。
@@ -235,7 +237,42 @@ export default function Print() {
           </div>
           <h2>印刷設定</h2>
           <label>
-            A4・横書き
+            用紙サイズ
+            <select
+              value={settings.paper}
+              onChange={(e) => {
+                change();
+                setSettings({
+                  ...settings,
+                  paper: e.target.value as Settings["paper"],
+                });
+              }}
+            >
+              {Object.entries(papers).map(([key, [w, h]]) => (
+                <option key={key} value={key}>
+                  {key === "B5" ? "JIS B5" : key}（{w} × {h} mm）
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            文字方向
+            <select
+              value={settings.vertical ? "vertical" : "horizontal"}
+              onChange={(e) => {
+                change();
+                setSettings({
+                  ...settings,
+                  vertical: e.target.value === "vertical",
+                });
+              }}
+            >
+              <option value="horizontal">横書き</option>
+              <option value="vertical">縦書き</option>
+            </select>
+          </label>
+          <label>
+            面数
             <select
               value={settings.faces}
               onChange={(e) => {
@@ -354,7 +391,8 @@ export default function Print() {
         </aside>
         <section className="preview">
           <strong>
-            A4用紙 {Math.ceil((selected.length * copies) / settings.faces)}枚
+            {settings.paper}用紙{" "}
+            {Math.ceil((selected.length * copies) / settings.faces)}枚
           </strong>
           　実際のサイズ（100%）で印刷してください。
           {alert ||

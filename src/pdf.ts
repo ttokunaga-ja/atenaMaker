@@ -1,8 +1,23 @@
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument, type PDFFont, PrintScaling, rgb } from "pdf-lib";
+import {
+  PDFDocument,
+  type PDFFont,
+  type PDFPage,
+  degrees,
+  PrintScaling,
+  rgb,
+} from "pdf-lib";
 import { honorific, normalizeZip, type Row } from "./csv";
 
-type Settings = {
+export const papers = {
+  A3: [297, 420],
+  A4: [210, 297],
+  A5: [148, 210],
+  B5: [182, 257],
+} as const;
+export type Settings = {
+  paper: keyof typeof papers;
+  vertical: boolean;
   faces: number;
   lines: boolean;
   font: "sans" | "serif";
@@ -14,8 +29,7 @@ const fonts = {
   serif: "/fonts/NotoSerifJP-Regular.ttf",
 };
 const pointsPerMm = 72 / 25.4;
-const pageWidth = 210 * pointsPerMm;
-const pageHeight = 297 * pointsPerMm;
+
 const margin = 8 * pointsPerMm;
 const padding = 4 * pointsPerMm;
 const scales = [1, 0.9, 0.8, 0.7, 0.6];
@@ -51,13 +65,100 @@ function wrap(
   return lines;
 }
 
-function layout(
-  fields: { text: string; ratio: number }[],
+type DrawLabel = (page: PDFPage, x: number, top: number) => void;
+type Field = { text: string; ratio: number };
+
+function verticalLayout(
+  fields: Field[],
   font: PDFFont,
   nameSize: number,
   width: number,
   height: number,
-) {
+): DrawLabel | undefined {
+  const [zip, ...body] = fields;
+  const parts = body.map(({ text, ratio }) => ({
+    chars: Array.from(segmenter.segment(text), (part) => part.segment),
+    ratio,
+  }));
+  let fallback: DrawLabel | undefined;
+  for (const scale of scales) {
+    const zipSize = nameSize * scale * zip.ratio;
+    const zipWidth = font.widthOfTextAtSize(zip.text, zipSize);
+    const header = font.heightAtSize(zipSize) * 1.4;
+    if (zipWidth > width) continue;
+    const columns: { chars: string[]; size: number; step: number }[] = [];
+    let used = 0;
+    let splitName = false;
+    for (const { chars, ratio } of parts) {
+      const size = nameSize * scale * ratio;
+      const step = Math.max(font.heightAtSize(size), size) * 1.04;
+      const capacity = Math.floor((height - header) / step);
+      if (capacity < 1) {
+        used = Infinity;
+        break;
+      }
+      if (chars === parts.at(-1)?.chars && chars.length > capacity)
+        splitName = true;
+      used += Math.ceil(chars.length / capacity) * step * 1.18;
+      if (used > width) break;
+      for (let i = 0; i < chars.length; i += capacity)
+        columns.push({ chars: chars.slice(i, i + capacity), size, step });
+    }
+    if (used > width) continue;
+    const draw: DrawLabel = (page, x, top) => {
+      let right = x + (width + used) / 2;
+      page.drawText(zip.text, {
+        x: Math.max(x, right - zipWidth),
+        y: top - font.heightAtSize(zipSize, { descender: false }),
+        font,
+        size: zipSize,
+      });
+      for (const { chars, size, step } of columns) {
+        const center = right - step * 0.59;
+        right -= step * 1.18;
+        const ascent = font.heightAtSize(size, { descender: false });
+        const offset = ascent - font.heightAtSize(size) / 2;
+        chars.forEach((char, i) => {
+          const advance = font.widthOfTextAtSize(char, size);
+          const mid = top - header - (i + 0.5) * step;
+          const sideways =
+            /^[ーｰ―‐–—−－〜～…（）()「」『』【】［］〈〉《》〔〕-]$/u.test(
+              char,
+            );
+          if (sideways) {
+            page.drawText(char, {
+              font,
+              size,
+              x: center - offset,
+              y: mid + advance / 2,
+              rotate: degrees(-90),
+            });
+          } else {
+            const shift = /^[、。]$/.test(char) ? size * 0.45 : 0;
+            page.drawText(char, {
+              font,
+              size,
+              x: center - advance / 2 + shift,
+              y: mid - offset + shift,
+            });
+          }
+        });
+      }
+    };
+    // Prefer one column for names, but keep the largest fitting layout for long names.
+    if (!splitName) return draw;
+    fallback ??= draw;
+  }
+  return fallback;
+}
+
+function horizontalLayout(
+  fields: Field[],
+  font: PDFFont,
+  nameSize: number,
+  width: number,
+  height: number,
+): DrawLabel | undefined {
   for (const scale of scales) {
     const lines: Line[] = [];
     let remaining = height;
@@ -76,7 +177,18 @@ function layout(
       placed++;
     }
     if (placed === fields.length) {
-      return { lines, remaining };
+      return (page, x, top) => {
+        let y = top - remaining / 2;
+        for (const line of lines) {
+          page.drawText(line.text, {
+            x,
+            y: y - font.heightAtSize(line.size, { descender: false }),
+            size: line.size,
+            font,
+          });
+          y -= line.height;
+        }
+      };
     }
   }
 }
@@ -91,6 +203,10 @@ export async function generate(
   if (!Number.isFinite(settings.size) || settings.size <= 0)
     throw new Error("文字サイズが不正です。");
 
+  const [width, height] = papers[settings.paper];
+  const pageWidth = width * pointsPerMm;
+  const pageHeight = height * pointsPerMm;
+  const layout = settings.vertical ? verticalLayout : horizontalLayout;
   const response = await fetch(fonts[settings.font]);
   if (!response.ok) throw new Error("日本語フォントを読み込めませんでした。");
   const pdf = await PDFDocument.create();
@@ -178,21 +294,9 @@ export async function generate(
     }
 
     const x = margin + (slot % 2) * columnWidth + padding;
-    let y =
-      pageHeight -
-      margin -
-      Math.floor(slot / 2) * rowHeight -
-      padding -
-      result.remaining / 2;
-    for (const line of result.lines) {
-      page.drawText(line.text, {
-        x,
-        y: y - font.heightAtSize(line.size, { descender: false }),
-        size: line.size,
-        font,
-      });
-      y -= line.height;
-    }
+    const top =
+      pageHeight - margin - Math.floor(slot / 2) * rowHeight - padding;
+    result(page, x, top);
   }
   return pdf.save({ useObjectStreams: false });
 }
