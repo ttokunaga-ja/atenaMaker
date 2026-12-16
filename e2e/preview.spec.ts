@@ -109,8 +109,10 @@ test("a protected address too tall for a short sender label blocks export and re
   await page.getByRole("button", { name: "裏面・差出人" }).click();
   await page.getByText("詳細設定", { exact: true }).click();
   const save = page.getByRole("link", { name: "PDFを保存" });
-  await expect(save).toBeVisible();
-  await page.getByRole("button", { name: "縦書き" }).click();
+  await expect(page.getByRole("button", { name: "縦書き" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(page.getByRole("alert")).toContainText(
     "CSVの2行目がラベルに収まりません",
   );
@@ -123,6 +125,11 @@ test("a protected address too tall for a short sender label blocks export and re
   await expect(page.locator("canvas")).toBeVisible();
   await expect(save).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByLabel("封筒の規格").selectOption("長形3号");
+  await expect(page.getByRole("button", { name: "横書き" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 
 test("mixed postal formats are accepted together for PDF export", async ({

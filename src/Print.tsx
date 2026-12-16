@@ -354,7 +354,6 @@ export default function Print() {
               setSettings({
                 ...settings,
                 envelope,
-                vertical: envelope.startsWith("長形"),
               });
             }}
           >
