@@ -597,7 +597,7 @@ export default function Print() {
 
         {selected.some(hasHonorific) && (
           <Alert severity="warning">
-            氏名・法人名・部署名に敬称が含まれる行があります。敬称を別の列に入力すると、裏面で付与されません。
+            名前に含まれる敬称は裏面にも表示されます。
           </Alert>
         )}
         {alert ||

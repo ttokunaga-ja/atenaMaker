@@ -76,7 +76,6 @@ export default function Builder() {
   const [messages, setMessages] = useState<string[]>([]);
   const [options, setOptions] = useState<Address[]>([]);
   const [lookupStatus, setLookupStatus] = useState("");
-  const [date, setDate] = useState("");
   const [confirmation, setConfirmation] = useState<{
     message: string;
     label: string;
@@ -169,29 +168,23 @@ export default function Builder() {
     }
     const request = ++searchId.current;
     setOptions([]);
-    setLookupStatus("郵便番号辞書を読み込み中です…");
+    setLookupStatus("住所を検索中…");
     try {
       const dictionary = await loadPostalDictionary();
       if (request !== searchId.current) return;
-      setDate(dictionary.date);
+      setLookupStatus("");
       const candidates = findAddresses(dictionary, zip);
       if (candidates.length === 0) {
         setLookupStatus("該当する住所がありません。住所を手入力してください。");
       } else if (candidates.length === 1 && !wholeAddress) {
         applyAddress(candidates[0]);
-        setLookupStatus("住所を入力しました。必要に応じて修正してください。");
       } else {
         setOptions(candidates);
-        setLookupStatus(
-          wholeAddress
-            ? "住所候補を参考に、必要に応じて住所1を修正してください。"
-            : "住所の候補を選択してください。",
-        );
       }
     } catch {
       if (request === searchId.current)
         setLookupStatus(
-          "辞書を取得できませんでした。住所を手入力するか、再検索してください。",
+          "住所検索に失敗しました。再検索するか、手入力してください。",
         );
     }
   }
@@ -306,9 +299,6 @@ export default function Builder() {
         label={label}
         value={draft[key]}
         placeholder={key === "敬称" ? "自動" : undefined}
-        helperText={
-          key === "敬称" ? "表面・宛名のPDFで使用します。" : undefined
-        }
         required={required}
         fullWidth
         {...(key === "住所1" || key === "住所2"
@@ -492,16 +482,14 @@ export default function Builder() {
                 {lookupStatus}
               </Typography>
             )}
-            {date && (
-              <Typography variant="caption" color="text.secondary">
-                日本郵便 全国の住所の郵便番号データ（{date}更新）
-              </Typography>
-            )}
             {options.length > 0 && wholeAddress && (
-              <Box component="ul" sx={{ pl: 3 }}>
-                {options.map((option) => (
-                  <li key={option.join("|")}>{option.join("")}</li>
-                ))}
+              <Box>
+                <Typography variant="body2">住所候補</Typography>
+                <Box component="ul" sx={{ pl: 3, my: 0 }}>
+                  {options.map((option) => (
+                    <li key={option.join("|")}>{option.join("")}</li>
+                  ))}
+                </Box>
               </Box>
             )}
             {options.length > 0 && !wholeAddress && (
@@ -518,7 +506,6 @@ export default function Builder() {
                   if (!event.target.value) return;
                   applyAddress(options[Number(event.target.value)]);
                   setOptions([]);
-                  setLookupStatus("");
                 }}
               >
                 <option value="">候補を選択</option>
@@ -588,7 +575,7 @@ export default function Builder() {
             </Stack>
             {hasHonorific(draft) && (
               <Alert severity="warning">
-                氏名・部署名・法人名に敬称が含まれています。敬称欄への入力を確認してください。
+                敬称は名前から外し、敬称欄に入力してください。
               </Alert>
             )}
             {messages.length > 0 && (
@@ -625,11 +612,7 @@ export default function Builder() {
             <Typography variant="h6" component="h2">
               登録一覧（{rows.length}件）
             </Typography>
-            {rows.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">
-                フォームから追加するか、既存CSVを読み込んでください。
-              </Typography>
-            ) : (
+            {rows.length > 0 && (
               <Stack
                 component="ol"
                 spacing={1}

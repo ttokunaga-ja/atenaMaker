@@ -466,7 +466,7 @@ export default function Preview({
                 </Typography>
               )}
               <Typography variant="body2">
-                片面・実際のサイズ（100%）で出力してください。
+                印刷設定　片面・実際のサイズ（100%）
               </Typography>
             </Stack>
           )}

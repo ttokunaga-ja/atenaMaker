@@ -92,6 +92,8 @@ test("builder handles multiple candidates, editing and duplicate management", as
   await page.getByLabel("番地").fill("123");
   await page.getByLabel("建物名").fill("見本ビル");
   await page.getByLabel("郵便番号").fill("４５２０９６２");
+  await expect(page.getByLabel("住所候補")).toBeVisible();
+  await expect(page.locator("form").getByRole("status")).toHaveCount(0);
   await page.getByLabel("住所候補").selectOption({ index: 1 });
   await expect(page.getByLabel("番地")).toHaveValue("123");
   await expect(page.getByLabel("建物名")).toHaveValue("見本ビル");

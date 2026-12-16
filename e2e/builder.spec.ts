@@ -118,7 +118,7 @@ test("postal dictionary failure offers a retry that fills the address", async ({
   await page.route("**/postal.json", (route) => route.abort(), { times: 1 });
   await page.goto("/csv");
   await page.getByLabel("郵便番号").fill("1000001");
-  await expect(page.getByText(/辞書を取得できませんでした/)).toBeVisible();
+  await expect(page.getByText(/住所検索に失敗しました/)).toBeVisible();
   await page.getByRole("button", { name: "住所検索" }).click();
   await expect(page.getByLabel("都道府県")).toHaveValue("東京都");
   await expect(page.getByLabel("市区町村")).toHaveValue("千代田区");
@@ -141,6 +141,10 @@ test("normalizes pasted address fields and preserves Japanese text on save and e
   await zip.fill("〒 ０１２−３４５６　");
   await expect(zip).toHaveValue("0123456");
   await expect(page.getByLabel("町域")).toHaveValue("第2町");
+  await expect(page.getByRole("main")).not.toContainText(
+    /住所を入力しました|必要に応じて|表面・宛名のPDFで使用|日本郵便|フォームから追加するか/,
+  );
+  await expect(page.locator("form").getByRole("status")).toHaveCount(0);
   await page.getByLabel("番地").fill("１－２ー３");
   await expect(page.getByLabel("番地")).toHaveValue("1-2-3");
   await page.getByLabel("建物名").fill("コーポＡ棟１０１号室");
