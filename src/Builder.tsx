@@ -259,6 +259,48 @@ export default function Builder() {
   }
 
   const composing = useRef(false);
+  function updatePostal(value: string, confirmed: boolean) {
+    setDraft((current) => ({ ...current, 郵便番号: value }));
+    setDraftDirty(true);
+    inputId.current++;
+    clearSearch();
+    if (confirmed && /^\d{7}$/.test(value)) void lookup(value);
+  }
+
+  function postalKey(event: React.KeyboardEvent) {
+    if (
+      !event.cancelable ||
+      event.defaultPrevented ||
+      composing.current ||
+      event.nativeEvent.isComposing ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey
+    )
+      return;
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    // Leave ordinary typing to the browser. Never replace an active IME range.
+    const digit =
+      event.key === "Process" ||
+      event.key === "Unidentified" ||
+      event.nativeEvent.keyCode === 229
+        ? /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1]
+        : /^[０-９]$/.test(event.key)
+          ? normalizeZip(event.key)
+          : undefined;
+    if (!digit) return;
+    event.preventDefault();
+    input.setRangeText(
+      digit,
+      input.selectionStart ?? input.value.length,
+      input.selectionEnd ?? input.value.length,
+      "end",
+    );
+    updatePostal(input.value, true);
+  }
+
   function addressInput(
     update: (value: string, confirmed: boolean) => void,
     normalize = normalizeAddress,
@@ -397,16 +439,20 @@ export default function Builder() {
                 label="郵便番号"
                 required
                 fullWidth
-                slotProps={{ htmlInput: { inputMode: "numeric" } }}
+                type="tel"
+                slotProps={{
+                  htmlInput: {
+                    inputMode: "numeric",
+                    autoComplete: "off",
+                    autoCorrect: "off",
+                    autoCapitalize: "none",
+                    spellCheck: false,
+                  },
+                }}
                 value={draft.郵便番号}
                 placeholder="1000001"
-                {...addressInput((value, confirmed) => {
-                  setDraft((current) => ({ ...current, 郵便番号: value }));
-                  setDraftDirty(true);
-                  inputId.current++;
-                  clearSearch();
-                  if (confirmed && /^\d{7}$/.test(value)) void lookup(value);
-                }, normalizeZip)}
+                onKeyDown={postalKey}
+                {...addressInput(updatePostal, normalizeZip)}
               />
               <Button
                 variant="outlined"

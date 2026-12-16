@@ -157,6 +157,48 @@ test("normalizes pasted address fields and preserves Japanese text on save and e
   );
 });
 
+test("only the postal field takes IME digit keys directly", async ({
+  page,
+}) => {
+  await page.goto("/csv");
+  const zip = page.getByLabel("郵便番号");
+  await expect(zip).toHaveAttribute("inputmode", "numeric");
+  await expect(zip).toHaveAttribute("autocorrect", "off");
+  await expect(zip).toHaveAttribute("autocomplete", "off");
+  await expect(zip).toHaveAttribute("spellcheck", "false");
+  const key = { code: "Digit0", key: "Process", cancelable: true };
+  await zip.focus();
+  await zip.dispatchEvent("keydown", key);
+  await expect(zip).toHaveValue("0");
+  await zip.dispatchEvent("keydown", {
+    code: "Digit1",
+    key: "１",
+    cancelable: true,
+  });
+  await expect(zip).toHaveValue("01");
+  const street = page.getByLabel("番地");
+  await street.focus();
+  await street.dispatchEvent("keydown", key);
+  await expect(street).toHaveValue("");
+});
+
+test("postal IME updates do not duplicate digits", async ({ page }, info) => {
+  test.skip(info.project.name !== "chrome", "Chrome IME protocol");
+  await page.goto("/csv");
+  const zip = page.getByLabel("郵便番号");
+  await zip.focus();
+  const session = await page.context().newCDPSession(page);
+  for (const text of ["０", "０１", "０１２", "０１２３４５６"]) {
+    await session.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  }
+  await session.send("Input.insertText", { text: "０１２３４５６" });
+  await expect(zip).toHaveValue("0123456");
+});
+
 test("waits for composition and preserves the caret during postal edits", async ({
   page,
 }) => {
