@@ -4,6 +4,9 @@ const assets = readdirSync("dist/assets").map((f) => "/assets/" + f);
 const common = [
   "/index.html",
   "/sample.csv",
+  "/third-party-licenses.txt",
+  "/fonts/OFL-Sans.txt",
+  "/fonts/OFL-Serif.txt",
   ...assets.filter((f) => !/^\/assets\/(Builder-|Print-|pdf\.worker)/.test(f)),
 ];
 const print = [

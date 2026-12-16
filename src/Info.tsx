@@ -87,7 +87,13 @@ const sections: Record<DocumentPath, Section[]> = {
     [
       "rights",
       "知的財産権",
-      "アプリ本体と同梱素材にはそれぞれの権利やライセンスが適用されます。入力したデータの権利はアプリへの入力によって移転しません。",
+      <>
+        入力したデータの権利はアプリへの入力によって移転しません。 同梱の
+        <Link href="/third-party-licenses.txt">ライブラリ</Link>、
+        <Link href="/fonts/OFL-Sans.txt">Noto Sans JP</Link>、
+        <Link href="/fonts/OFL-Serif.txt">Noto Serif JP</Link>
+        にはそれぞれのライセンスが適用されます。
+      </>,
     ],
     [
       "changes",

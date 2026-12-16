@@ -49,3 +49,27 @@ test("terms and privacy remain available after the document cache is ready", asy
     page.getByRole("heading", { level: 1, name: "プライバシーポリシー" }),
   ).toBeVisible();
 });
+
+test("the terms link to bundled notices even offline", async ({
+  page,
+  context,
+}) => {
+  const ready = await observeCache(page);
+  await page.goto("/terms");
+  await ready();
+  await context.setOffline(true);
+  for (const [name, expected] of [
+    ["ライブラリ", "papaparse"],
+    ["Noto Sans JP", "SIL OPEN FONT LICENSE"],
+    ["Noto Serif JP", "SIL OPEN FONT LICENSE"],
+  ]) {
+    const href = await page
+      .getByRole("link", { name, exact: true })
+      .getAttribute("href");
+    const text = await page.evaluate(
+      async (url) => (await fetch(url!)).text(),
+      href,
+    );
+    expect(text.toLowerCase()).toContain(expected.toLowerCase());
+  }
+});
