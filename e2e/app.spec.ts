@@ -1,0 +1,115 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
+test("CSV creation, offline lookup and printing", async ({ page, context }) => {
+  const requests: string[] = [];
+  context.on("request", (r) => {
+    if (/^https?:/.test(r.url())) requests.push(r.method() + " " + r.url());
+  });
+  await page.goto("/csv");
+  await page.getByLabel("氏名").fill("見本太郎");
+  await page.getByLabel("郵便番号").fill("1000001");
+  await expect(page.getByLabel("都道府県")).toHaveValue("東京都");
+  await page.getByLabel("番地").fill("1-2-3");
+  await page.getByText("一覧に追加").click();
+  const download = page.waitForEvent("download");
+  await page.getByText("CSVをダウンロード").click();
+  const data = await readFile(await (await download).path());
+  expect(data.toString()).toContain("東京都千代田区千代田1-2-3");
+  expect(requests.join(" ")).not.toMatch(/Print-|pdf\.worker|\.ttf/);
+  await expect(
+    page.getByText("オフライン利用可", { exact: true }),
+  ).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByLabel("郵便番号").fill("1000001");
+  await expect(page.getByLabel("都道府県")).toHaveValue("東京都");
+  await context.setOffline(false);
+  page.on("dialog", (d) => d.accept());
+  await page.goto("/");
+  await expect(
+    page.getByText("オフライン利用可", { exact: true }),
+  ).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "sample.csv", mimeType: "text/csv", buffer: data });
+  await expect(page.locator("canvas")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.locator("canvas").evaluate((c) => (c as HTMLCanvasElement).width),
+    )
+    .toBeGreaterThan(500);
+  const pdf = page.waitForEvent("download");
+  await page.getByText("PDFを保存").click();
+  const doc = await PDFDocument.load(await readFile(await (await pdf).path()));
+  expect(doc.getPageCount()).toBe(1);
+  expect(
+    requests.every(
+      (s) =>
+        s.startsWith("GET http://localhost:4173/") &&
+        !s.includes("?") &&
+        !s.includes("1000001") &&
+        !s.includes("%E8%A6%8B"),
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() => localStorage.length + sessionStorage.length),
+  ).toBe(0);
+});
+test("print has no address form or dictionary and requires explicit exclusion", async ({
+  page,
+  context,
+}) => {
+  const urls: string[] = [];
+  context.on("request", (r) => urls.push(r.url()));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "test.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("氏名,郵便番号,住所1\n見本,123,町\n太郎,0123456,町"),
+    });
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator("form")).toHaveCount(0);
+  await page.getByLabel(/2行目/).uncheck();
+  await expect(page.locator("canvas")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  expect(urls.join(" ")).not.toMatch(/postal|Builder-/);
+  await page.getByText("クリア", { exact: true }).click();
+  await expect(page.locator("canvas")).toHaveCount(0);
+});
+test("builder handles multiple candidates, editing and duplicate management", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/csv");
+  await page.getByLabel("氏名").fill("架空花子");
+  await page.getByLabel("番地").fill("123");
+  await page.getByLabel("建物名").fill("見本ビル");
+  await page.getByLabel("郵便番号").fill("４５２０９６２");
+  await page.getByLabel("住所候補").selectOption({ index: 1 });
+  await expect(page.getByLabel("番地")).toHaveValue("123");
+  await expect(page.getByLabel("建物名")).toHaveValue("見本ビル");
+  await page.getByText("一覧に追加").click();
+  await page.getByText("複製", { exact: true }).click();
+  await expect(page.getByText("同じ宛名が一覧にあります。")).toBeVisible();
+  await page.getByText("編集", { exact: true }).last().click();
+  await page.getByLabel("氏名").fill("架空次郎");
+  await page.getByText("変更を反映").click();
+  await page.getByLabel("2件目を上へ").click();
+  await expect(page.locator("ol li").first()).toContainText("架空次郎");
+  await page.getByText("削除", { exact: true }).last().click();
+  await expect(page.locator("ol li")).toHaveCount(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  page.on("dialog", (d) => d.accept());
+  await page.getByText("全消去").click();
+  await expect(page.locator("ol li")).toHaveCount(0);
+});
