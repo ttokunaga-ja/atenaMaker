@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   FormControlLabel,
-  Link,
   Paper,
   Stack,
   TextField,
@@ -16,10 +15,69 @@ import Preview from "./Preview";
 import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import DownloadIcon from "@mui/icons-material/Download";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
-import { useState, useEffect, useRef, useMemo } from "react";
+import TableIcon from "@mui/icons-material/TableChartOutlined";
+import PrinterIcon from "@mui/icons-material/PrintOutlined";
+import CutIcon from "@mui/icons-material/ContentCut";
+import EnvelopeIcon from "@mui/icons-material/MailOutline";
+import ArrowIcon from "@mui/icons-material/ArrowForward";
+import { useState, useEffectEvent, useEffect, useRef, useMemo } from "react";
 import { readCsv, errors, hasHonorific, lineOf, type Row } from "./csv";
 import { generate, type Output } from "./pdf";
 import { defaults, papers, envelopes, sheetFor, type Settings } from "./sheet";
+const steps = [
+  ["入力", TableIcon],
+  ["印刷", PrinterIcon],
+  ["切る", CutIcon],
+  ["貼る", EnvelopeIcon],
+] as const;
+
+function Workflow() {
+  return (
+    <Stack
+      component="ol"
+      aria-label="ご利用の流れ"
+      direction="row"
+      sx={{ p: 0, width: "100%", maxWidth: 680, listStyle: "none" }}
+    >
+      {steps.map(([label, Icon], i) => (
+        <Stack
+          key={label}
+          component="li"
+          alignItems="center"
+          sx={{ position: "relative", flex: 1, gap: 1.25 }}
+        >
+          <Box
+            sx={{
+              display: "grid",
+              placeItems: "center",
+              borderRadius: "50%",
+              width: { xs: 52, sm: 84 },
+              aspectRatio: "1",
+              color: "primary.main",
+              bgcolor: "action.hover",
+            }}
+          >
+            <Icon sx={{ fontSize: { xs: 28, sm: 42 } }} />
+          </Box>
+          <Typography fontWeight={600}>{label}</Typography>
+          {i < steps.length - 1 && (
+            <ArrowIcon
+              sx={{
+                position: "absolute",
+                left: "100%",
+                top: { xs: 26, sm: 42 },
+                transform: "translate(-50%,-50%)",
+                color: "text.secondary",
+                fontSize: { xs: 16, sm: 24 },
+              }}
+            />
+          )}
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
 export default function Print() {
   const [rows, setRows] = useState<Row[]>([]),
     [excluded, setExcluded] = useState(new Set<Row>()),
@@ -34,6 +92,49 @@ export default function Print() {
     [loading, setLoading] = useState(false);
   const input = useRef<HTMLInputElement>(null),
     version = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  const [dropError, setDropError] = useState("");
+  const receive = useEffectEvent((files: FileList) => {
+    if (files.length !== 1 || !/\.csv$/i.test(files[0].name)) {
+      setDropError("CSVファイルを1つ選択してください。");
+      return;
+    }
+    void load(files[0]);
+  });
+  useEffect(() => {
+    let depth = 0;
+    const enter = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      depth++;
+      setDragging(true);
+    };
+    const over = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    };
+    const clear = () => {
+      depth = 0;
+      setDragging(false);
+    };
+    const leave = () => {
+      if (--depth <= 0) clear();
+    };
+    const drop = (event: DragEvent) => {
+      clear();
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      receive(event.dataTransfer.files);
+    };
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    window.addEventListener("dragenter", enter, options);
+    window.addEventListener("dragover", over, options);
+    window.addEventListener("dragleave", leave, options);
+    window.addEventListener("drop", drop, options);
+    window.addEventListener("dragend", clear, options);
+    return () => controller.abort();
+  }, []);
   const issues = useMemo(() => rows.map(errors), [rows]);
   const selected = useMemo(
     () => rows.filter((r) => !excluded.has(r)),
@@ -45,6 +146,7 @@ export default function Print() {
     setSettings((prev) => ({ ...prev, back, size: back ? 12 : 20 }));
   }
   function reset() {
+    setDropError("");
     version.current++;
     setFile("");
     setRows([]);
@@ -100,119 +202,95 @@ export default function Print() {
     setOutput(undefined);
   }
   const pick = (
-    <input
-      hidden
-      ref={input}
-      type="file"
-      accept=".csv,text/csv"
-      onChange={(e) => {
-        void load(e.target.files?.[0]);
-        e.target.value = "";
-      }}
-    />
+    <>
+      {dragging && (
+        <Box
+          aria-hidden="true"
+          sx={{
+            position: "fixed",
+            inset: 0,
+            zIndex: "modal",
+            pointerEvents: "none",
+            border: 4,
+            borderColor: "primary.main",
+            bgcolor: "action.hover",
+            display: "grid",
+            placeItems: "center",
+          }}
+        >
+          <Paper elevation={5} sx={{ p: 3, fontWeight: 700 }}>
+            ここにCSVをドロップ
+          </Paper>
+        </Box>
+      )}
+      {dropError && (
+        <Alert severity="error" onClose={() => setDropError("")}>
+          {dropError}
+        </Alert>
+      )}
+      <input
+        hidden
+        ref={input}
+        type="file"
+        accept=".csv,text/csv"
+        onChange={(e) => {
+          void load(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+    </>
   );
   const alert = error && <Alert severity="error">{error}</Alert>;
   if (!rows.length)
     return (
       <Stack
         component="section"
-        spacing={2}
+        gap={{ xs: 4, sm: 6 }}
         alignItems="center"
-        textAlign="center"
-        sx={{ maxWidth: 760, mx: "auto", py: { xs: 2, sm: 5 } }}
+        sx={{ maxWidth: 820, mx: "auto", py: "clamp(16px,8vh,96px)" }}
       >
         {pick}
-        <Typography variant="body2" color="text.secondary">
-          A3・A4・A5・B5 普通紙
-        </Typography>
-        <Typography
-          variant="h3"
-          component="h1"
-          sx={{ fontSize: { xs: "1.75rem", sm: "2.5rem" } }}
-        >
-          CSVから宛名ラベルを作成
-        </Typography>
-        <Typography color="text.secondary">
-          印刷して、切り取って、貼るだけ。専用の用紙は不要です。
-        </Typography>
-        <Stack
-          component={Paper}
-          variant="outlined"
-          spacing={2}
-          alignItems="center"
-          sx={{
-            width: "100%",
-            px: 2,
-            py: { xs: 3, sm: 4 },
-            borderStyle: "dashed",
-            borderColor: "primary.main",
-            bgcolor: "action.hover",
-          }}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            void load(e.dataTransfer.files[0]);
-          }}
-        >
-          <Box
-            aria-hidden="true"
+        <Box component="h1" sx={{ m: 0, width: "100%", fontSize: "inherit" }}>
+          <Button
+            fullWidth
+            variant="outlined"
+            onClick={() => input.current?.click()}
             sx={{
-              width: 68,
-              height: 86,
-              display: "grid",
-              gridTemplateColumns: "repeat(2, 1fr)",
-              gap: 0.5,
-              p: 1,
-              border: 2,
-              borderColor: "primary.main",
-              borderRadius: 1,
+              display: "flex",
+              flexDirection: "column",
+              gap: 2,
+              borderStyle: "dashed",
+              borderWidth: 2,
               bgcolor: "background.paper",
-              transform: "rotate(-7deg)",
-              boxShadow: 2,
+              py: "clamp(32px,6vh,72px)",
+              "&:hover": {
+                borderStyle: "dashed",
+                borderWidth: 2,
+                bgcolor: "action.hover",
+              },
             }}
           >
-            {Array.from({ length: 8 }, (_, i) => (
-              <Box
-                key={i}
-                sx={{
-                  borderRadius: 0.35,
-                  bgcolor: i === 0 ? "primary.main" : "action.selected",
-                  borderBottom: 2,
-                  borderColor: i === 0 ? "primary.dark" : "divider",
-                }}
-              />
-            ))}
-          </Box>
-          <Typography variant="h6" component="h2">
-            {loading ? "読み込み中…" : "CSVをドラッグ＆ドロップ"}
-          </Typography>
-          <Button
-            variant="contained"
-            startIcon={<UploadFileIcon />}
-            onClick={() => input.current?.click()}
-          >
-            CSVを選択する
+            <UploadFileIcon sx={{ fontSize: 52 }} />
+            <Box
+              component="span"
+              sx={{
+                px: 3,
+                py: 1.5,
+                borderRadius: 1,
+                bgcolor: "primary.main",
+                color: "primary.contrastText",
+                fontSize: "1rem",
+              }}
+            >
+              {loading ? "読み込み中…" : "CSVを選択"}
+            </Box>
+            <Typography component="span" color="text.secondary" variant="body2">
+              または、この画面にCSVをドロップ
+            </Typography>
           </Button>
-          <Typography color="text.secondary">UTF-8・Shift_JIS 対応</Typography>
-          {alert}
-        </Stack>
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={{ xs: 0, sm: 3 }}
-          sx={{
-            "& a": {
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              minHeight: 44,
-            },
-          }}
-        >
-          <Link href="/sample.csv" download>
-            サンプルCSVをダウンロード
-          </Link>
-          <Link href="/csv">フォームからCSVを作成する →</Link>
-        </Stack>
+        </Box>
+        {alert}
+        <Workflow />
       </Stack>
     );
   return (
