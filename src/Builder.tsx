@@ -111,7 +111,7 @@ export default function Builder() {
   } | null>(null);
   const searchId = useRef(0);
   const confirmedZip = useRef("");
-  const inputId = useRef(0);
+  const importId = useRef(0);
   const [postalOpen, setPostalOpen] = useState(false);
   const editor = usePostalEditor((value) => {
     setPostalOpen(value.length > 0 && value.length < 7);
@@ -150,6 +150,21 @@ export default function Builder() {
     else action();
   }
 
+  function markDraftChanged() {
+    importId.current++;
+    setDraftDirty(true);
+  }
+
+  function editAddress(index: number, value: string) {
+    clearSearch();
+    setAddress((current) => {
+      const next: Address = [...current];
+      next[index] = value;
+      return next;
+    });
+    markDraftChanged();
+  }
+
   function clearSearch() {
     searchId.current++;
     setSuggestions([]);
@@ -158,6 +173,7 @@ export default function Builder() {
   }
 
   function openRow(row: Row = empty(), index: number | null = null) {
+    importId.current++;
     clearSearch();
     setEditing(index);
     editor.reset();
@@ -185,7 +201,7 @@ export default function Builder() {
   }
 
   function updateRows(updated: Row[]) {
-    inputId.current++;
+    importId.current++;
     setRows(updated);
     setSavedDirty(true);
   }
@@ -196,7 +212,7 @@ export default function Builder() {
       normalizeAddress(candidate[1]),
       normalizeAddress(candidate[2]),
     ]);
-    setDraftDirty(true);
+    markDraftChanged();
   }
 
   async function lookup(zip = normalizeZip(draft.郵便番号)) {
@@ -229,15 +245,16 @@ export default function Builder() {
 
   async function importRows(file: File) {
     setImportError("");
-    const request = ++inputId.current;
+    const request = ++importId.current;
+    clearSearch();
     try {
       const imported = await readCsv(file);
-      if (request !== inputId.current) return;
+      if (request !== importId.current) return;
       setRows(imported);
       setSavedDirty(false);
       openRow();
     } catch (error) {
-      if (request === inputId.current)
+      if (request === importId.current)
         setImportError(
           error instanceof Error
             ? error.message
@@ -310,8 +327,7 @@ export default function Builder() {
       setDraft((current) => ({ ...current, 郵便番号: value }));
     if (confirmed && value === confirmedZip.current) return;
     if (confirmed) confirmedZip.current = value;
-    setDraftDirty(true);
-    inputId.current++;
+    markDraftChanged();
     clearSearch();
     if (!confirmed) return;
     if (/^\d{7}$/.test(value)) void lookup(value);
@@ -344,8 +360,7 @@ export default function Builder() {
   function field(key: keyof Row, label: string = key, required = false) {
     const update = (value: string) => {
       setDraft((current) => ({ ...current, [key]: value }));
-      setDraftDirty(true);
-      inputId.current++;
+      markDraftChanged();
     };
     return (
       <TextField
@@ -442,7 +457,7 @@ export default function Builder() {
               onChange={(_, value: Kind | null) => {
                 if (value === null) return;
                 setKind(value);
-                setDraftDirty(true);
+                markDraftChanged();
               }}
             >
               {kinds.map((option) => (
@@ -601,14 +616,7 @@ export default function Builder() {
                       required
                       fullWidth
                       value={address[index]}
-                      {...addressInput((value) => {
-                        setAddress((current) =>
-                          index === 0
-                            ? [value, current[1], current[2]]
-                            : [current[0], value, current[2]],
-                        );
-                        setDraftDirty(true);
-                      })}
+                      {...addressInput((value) => editAddress(index, value))}
                     />
                   ))}
                 </Stack>
@@ -617,10 +625,7 @@ export default function Builder() {
                     label="町域"
                     fullWidth
                     value={address[2]}
-                    {...addressInput((value) => {
-                      setAddress((current) => [current[0], current[1], value]);
-                      setDraftDirty(true);
-                    })}
+                    {...addressInput((value) => editAddress(2, value))}
                   />
                   <TextField
                     label="番地"
@@ -628,7 +633,7 @@ export default function Builder() {
                     value={number}
                     {...addressInput((value) => {
                       setNumber(value);
-                      setDraftDirty(true);
+                      markDraftChanged();
                     })}
                   />
                 </Stack>
@@ -888,7 +893,6 @@ export default function Builder() {
                       "一覧と入力中の内容をすべて消去しますか？",
                       "消去する",
                       () => {
-                        inputId.current++;
                         setRows([]);
                         setSavedDirty(false);
                         openRow();

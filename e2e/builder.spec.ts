@@ -474,3 +474,61 @@ test.describe("touch postal input", () => {
     await expect(zip).toHaveValue("0123456");
   });
 });
+
+test("manual address changes take precedence over a pending postal lookup", async ({
+  page,
+}) => {
+  const request = page.waitForRequest("**/postal.json");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/postal.json", async (route) => {
+    await gate;
+    await route.fulfill({
+      json: { addresses: { "1000001": [["東京都", "千代田区", "千代田"]] } },
+    });
+  });
+  await page.goto("/csv");
+  await page
+    .getByRole("combobox", { name: "郵便番号" })
+    .pressSequentially("1000001");
+  await request;
+  await expect(page.getByRole("status")).toContainText("検索中");
+  await page.getByLabel("町域").fill("手入力町");
+  const done = page.waitForResponse("**/postal.json");
+  release();
+  await (await done).finished();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByLabel("町域")).toHaveValue("手入力町");
+  await page.getByRole("button", { name: "住所検索" }).click();
+  await expect(page.getByLabel("町域")).toHaveValue("千代田");
+});
+
+test("a delayed CSV import cannot reset a street number typed after opening it", async ({
+  page,
+}) => {
+  await page.goto("/csv");
+  await page.evaluate(() => {
+    const original = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      const gate = new Promise<void>((resolve) =>
+        window.addEventListener("finish-read", () => resolve(), { once: true }),
+      );
+      const bytes = await original.call(this);
+      await gate;
+      return bytes;
+    };
+  });
+  await page.locator("input[type=file]").setInputFiles("public/sample.csv");
+  await page.getByLabel("番地").fill("12-3");
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-read")));
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await expect(page.getByLabel("番地")).toHaveValue("12-3");
+  await expect(page.locator("ol li")).toHaveCount(0);
+});
