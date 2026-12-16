@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { readCsv, encode, errors, honorific, empty, normalizeZip } from "./csv";
+import {
+  readCsv,
+  encode,
+  errors,
+  honorific,
+  empty,
+  normalizeZip,
+  lineOf,
+} from "./csv";
 const read = (s: string) => readCsv(new File([s], "test.csv"));
 it("reads minimal reordered input, skips blank rows and preserves zeros", async () => {
   const rows = await read(
@@ -47,4 +55,100 @@ it("reads Shift_JIS without corrupting leading zeroes", async () => {
     住所1: "札幌市",
     郵便番号: "060-0000",
   });
+});
+
+it("keeps the physical line numbers after blank records and quoted CRLF", async () => {
+  const rows = await read(
+    '郵便番号,住所1,法人名,補足\r\n,,,\r\n0123456,北町,"会社 ""北""","複数\r\n行"\r\n,,,\r\n0600000,南町,会社南,',
+  );
+  expect(rows.map(lineOf)).toEqual([3, 6]);
+  expect(rows.map((row) => row.法人名)).toEqual(['会社 "北"', "会社南"]);
+  expect(rows[0]).toMatchObject({ 種別: "宛名", 郵便番号: "012-3456" });
+  expect(rows.flatMap(errors)).toEqual([]);
+});
+
+it("reports the physical line of a short record after a multiline record", async () => {
+  await expect(
+    read(
+      '郵便番号,住所1,氏名,補足\n0123456,北町,山田,"複数\n行"\n\n0600000,南町,佐藤',
+    ),
+  ).rejects.toThrow("5行目の列数が合いません");
+});
+
+it("rejects an unclosed quote and a file with no address records", async () => {
+  await expect(read('郵便番号,住所1,氏名\n0123456,"北町,山田')).rejects.toThrow(
+    "CSVの引用符を確認してください",
+  );
+  await expect(read("郵便番号,住所1,氏名\n, ,")).rejects.toThrow(
+    "宛名データがありません",
+  );
+});
+
+it("round-trips UTF-8 BOM and CSV punctuation across all standard columns", async () => {
+  const record = {
+    種別: "宛名",
+    郵便番号: "012-3456",
+    住所1: "北海道北町1-2",
+    住所2: 'ビル "北", 101',
+    法人名: "株式会社見本",
+    部署名: "総務部",
+    役職名: "部長",
+    氏名: "山田 花子",
+    敬称: "先生",
+  };
+  const exported = encode([record]);
+  expect(exported).toBe(
+    '\ufeff種別,郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称\r\n宛名,012-3456,北海道北町1-2,"ビル ""北"", 101",株式会社見本,総務部,部長,山田 花子,先生',
+  );
+  expect(await read(exported)).toEqual([record]);
+});
+
+it("rejects invalid bytes in both supported input encodings", async () => {
+  await expect(
+    readCsv(new File([new Uint8Array([0x82])], "test.csv")),
+  ).rejects.toThrow("UTF-8 または Shift_JIS で保存してください");
+});
+
+it("reports the missing required values and unknown type together", async () => {
+  const [row] = await read(
+    "種別,郵便番号,住所1,氏名,部署名\n不明,１２３-４５６,,,営業部",
+  );
+  expect(errors(row)).toEqual([
+    "郵便番号は7桁で入力してください",
+    "住所1が必要です",
+    "氏名または法人名が必要です",
+    "種別は宛名または差出人です",
+  ]);
+});
+
+const organization = {
+  ...empty(),
+  郵便番号: "012-3456",
+  住所1: "北町",
+  法人名: "株式会社見本",
+};
+
+it.each([
+  ["法人宛", {}, "御中"],
+  ["部署宛", { 部署名: "総務部" }, "御中"],
+  ["法人担当者宛", { 部署名: "総務部", 氏名: "山田" }, "様"],
+  ["敬称指定", { 氏名: "山田", 敬称: "殿" }, "殿"],
+  ["敬称付きの部署宛", { 部署名: "総務部御中" }, ""],
+  ["敬称付きの個人宛", { 氏名: "山田先生", 敬称: "様" }, ""],
+  ["法人差出人", { 種別: "差出人", 敬称: "御中" }, ""],
+  ["個人差出人", { 種別: "差出人", 法人名: "", 氏名: "山田", 敬称: "様" }, ""],
+])("%sの敬称を決める", (_kind, changes, expected) => {
+  const row = { ...organization, ...changes };
+  expect(errors(row)).toEqual([]);
+  expect(honorific(row)).toBe(expected);
+});
+
+it.each([
+  { 敬称: "御中" },
+  { 法人名: "株式会社見本御中" },
+  { 部署名: "総務部御中" },
+])("個人宛に御中を使うと行エラーになる (%j)", (changes) => {
+  expect(errors({ ...organization, 氏名: "山田", ...changes })).toEqual([
+    "個人宛に御中は使えません",
+  ]);
 });
