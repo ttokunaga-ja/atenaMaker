@@ -8,100 +8,21 @@ import {
   Container,
   CssBaseline,
   Link,
-  Paper,
   Stack,
   ThemeProvider,
   Toolbar,
-  Typography,
 } from "@mui/material";
-import MailOutlineRounded from "@mui/icons-material/MailOutlineRounded";
-import LockOutlined from "@mui/icons-material/LockOutlined";
+import HelpOutline from "@mui/icons-material/HelpOutline";
+import { Info, documents } from "./Info";
 import { theme } from "./theme";
 const Print = lazy(() => import("./Print"));
 const Builder = lazy(() => import("./Builder"));
 const path = location.pathname.replace(/\/$/, "") || "/";
 const pages = {
-  "/": "宛名印刷",
+  "/": "宛名PDF",
   "/csv": "CSV作成",
-  "/guide": "使い方",
-  "/privacy": "プライバシー",
+  ...documents,
 };
-function Info() {
-  return (
-    <Paper
-      component="article"
-      variant="outlined"
-      sx={{
-        maxWidth: 800,
-        mx: "auto",
-        p: { xs: 2.5, sm: 5 },
-        "& p": { lineHeight: 1.9, mt: 2 },
-        "& h2": { mt: 4 },
-      }}
-    >
-      {path === "/privacy" ? (
-        <>
-          <Typography component="h1" variant="h3">
-            プライバシー
-          </Typography>
-          <Typography>
-            CSV、郵便番号、住所、氏名、生成したPDFはブラウザ内で処理します。サイトに送信せず、ブラウザの保存領域にも記録しません。解析サービスは使用しません。
-          </Typography>
-          <Typography>
-            アプリ本体、フォント、CSV作成用の郵便番号辞書などの静的ファイルのみ、オフライン利用のためにキャッシュします。配信元には通常のアクセス情報が届きます。
-          </Typography>
-          <Typography>
-            ページを離れる前に必要なファイルを保存してください。保存したファイル、ブラウザの入力履歴、印刷先や共有プリンターの履歴はご自身で管理してください。
-          </Typography>
-        </>
-      ) : (
-        <>
-          <Typography component="h1" variant="h3">
-            使い方
-          </Typography>
-          <Typography component="h2" variant="h4">
-            1　宛名を用意する
-          </Typography>
-          <Typography>
-            <Link href="/csv">CSV作成</Link>で宛名を追加して保存するか、
-            <Link href="/sample.csv" download>
-              サンプルCSV
-            </Link>
-            を参考に表計算ソフトで用意します。郵便番号は先頭の0が消えないよう文字列で扱います。
-          </Typography>
-          <Typography>
-            先頭行に「郵便番号」「住所1」と「氏名」または「法人名」が必要です。任意列は「種別」「住所2」「部署名」「役職名」「敬称」。種別は宛名または差出人です。宛名は氏名があれば様、法人のみなら御中、差出人には敬称を付けません。
-          </Typography>
-          <Typography>
-            UTF-8・Shift_JIS
-            に対応。列順は自由です。未定義の列は読み込まれず、CSVを再出力しても残りません。出力はUTF-8
-            BOM付きです。
-          </Typography>
-          <Typography component="h2" variant="h4">
-            2　印刷内容を確認する
-          </Typography>
-          <Typography>
-            <Link href="/">宛名印刷</Link>
-            にCSVを読み込み、貼り付け先の封筒と表面・裏面を選びます。表面は宛名、裏面は差出人で、別々に印刷します。差出人を1件選ぶと、選択した有効な宛名の件数と同じ枚数にできます。
-          </Typography>
-          <Typography>
-            封筒プレビューで位置や項目ごとの文字サイズを確認してください。切手・郵便番号枠・封かん部のガイドは目安です。実物と照らし合わせ、印刷済みの枠に郵便番号を重複記入しないでください。ラベルには郵便番号も印刷されます。修正する場合はCSV作成でファイルを開き直してください。
-          </Typography>
-          <Typography>
-            印刷プレビューでは、選んだ用紙に実寸のラベルを自動配置した結果を確認できます。用紙変更でラベルの大きさは変わりません。封筒のガイドは印刷されません。
-          </Typography>
-          <Typography component="h2" variant="h4">
-            3　実際のサイズで印刷する
-          </Typography>
-          <Typography>
-            プレビューと同じ用紙（A3・A4・A5・JIS
-            B5）、倍率100%、片面を選び、試し刷りしてから切り取り線に沿って裁断してください。印刷画面が開かない場合はPDFを保存して開いてください。
-          </Typography>
-        </>
-      )}
-    </Paper>
-  );
-}
 const root = createRoot(document.getElementById("root")!);
 document.title =
   (pages[path as keyof typeof pages] ?? pages["/"]) + " | atenaMaker";
@@ -120,14 +41,18 @@ root.render(
           backdropFilter: "blur(16px)",
         }}
       >
-        <Container maxWidth="lg" disableGutters sx={{ width: "90%" }}>
+        <Container
+          maxWidth={false}
+          disableGutters
+          sx={{ px: { xs: 2, md: 4 } }}
+        >
           <Toolbar
             disableGutters
             sx={{
-              minHeight: { md: 72 },
+              minHeight: { md: 64 },
               justifyContent: "space-between",
-              flexWrap: "wrap",
-              py: { xs: 1, md: 0 },
+              gap: { xs: 0, sm: 2 },
+              flexWrap: { xs: "wrap", sm: "nowrap" },
             }}
           >
             <Link
@@ -143,8 +68,12 @@ root.render(
                 minHeight: 44,
               }}
             >
-              <MailOutlineRounded color="primary" fontSize="large" />
-              atenaMaker
+              <span>
+                atena
+                <Box component="span" sx={{ color: "primary.main" }}>
+                  Maker
+                </Box>
+              </span>
             </Link>
             <Box
               component="nav"
@@ -152,17 +81,27 @@ root.render(
               sx={{
                 display: "flex",
                 justifyContent: "space-between",
+                flex: { sm: 1 },
                 width: { xs: "100%", sm: "auto" },
                 gap: { xs: 0, md: 1 },
               }}
             >
-              {Object.entries(pages).map(([url, title]) => (
+              {Object.entries({
+                "/": pages["/"],
+                "/csv": pages["/csv"],
+                "/guide": documents["/guide"],
+              }).map(([url, title]) => (
                 <Button
                   key={url}
                   href={url}
                   aria-current={path === url ? "page" : undefined}
                   sx={{
                     minWidth: 0,
+                    minHeight: 44,
+                    ml: url === "/guide" ? "auto" : 0,
+                    borderRadius: 0,
+                    borderBottom: 3,
+                    borderColor: path === url ? "primary.main" : "transparent",
                     px: { xs: 0.5, sm: 1.25 },
                     fontSize: {
                       xs: "clamp(0.75rem,3.55vw,0.875rem)",
@@ -172,6 +111,9 @@ root.render(
                     bgcolor: path === url ? "action.selected" : "transparent",
                   }}
                 >
+                  {url === "/guide" && (
+                    <HelpOutline sx={{ mr: 0.75, fontSize: 18 }} />
+                  )}
                   {title}
                 </Button>
               ))}
@@ -181,9 +123,9 @@ root.render(
       </AppBar>
       <Container
         component="main"
-        maxWidth="lg"
+        maxWidth={false}
         disableGutters
-        sx={{ width: "90%", flex: 1, py: { xs: 3, md: 5 } }}
+        sx={{ px: { xs: 2, md: 4 }, flex: 1, py: { xs: 2, md: 3 } }}
       >
         <Suspense
           fallback={
@@ -192,33 +134,42 @@ root.render(
             </Box>
           }
         >
-          {path === "/csv" ? <Builder /> : path === "/" ? <Print /> : <Info />}
+          {path === "/csv" ? (
+            <Builder />
+          ) : path === "/" ? (
+            <Print />
+          ) : (
+            <Info path={path} />
+          )}
         </Suspense>
       </Container>
       <Stack
         component="footer"
         direction="row"
         sx={{
-          justifyContent: "center",
+          justifyContent: "flex-end",
           flexWrap: "wrap",
           alignItems: "center",
           gap: 1.5,
-          p: 3,
+          px: { xs: 2, md: 4 },
+          py: 0.5,
           color: "text.secondary",
           typography: "body2",
           borderTop: 1,
           borderColor: "divider",
         }}
       >
-        <Link
-          href="/privacy"
-          color="inherit"
-          underline="hover"
-          sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}
-        >
-          <LockOutlined fontSize="small" />
-          個人情報はこの端末内で処理されます。
-        </Link>
+        {(["/terms", "/privacy"] as const).map((url) => (
+          <Link
+            key={url}
+            href={url}
+            color="inherit"
+            underline="hover"
+            sx={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}
+          >
+            {documents[url]}
+          </Link>
+        ))}
         <Box
           component="span"
           id="offline"

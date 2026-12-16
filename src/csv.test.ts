@@ -17,14 +17,13 @@ it("reads minimal reordered input, skips blank rows and preserves zeros", async 
   expect(normalizeZip(rows[0].郵便番号)).toBe("0123456");
   expect(errors(rows[0])).toEqual([]);
   expect(honorific(rows[0])).toBe("様");
-  expect(encode(rows).startsWith("\ufeff種別,郵便番号")).toBe(true);
+  expect(encode(rows).startsWith("\ufeff郵便番号")).toBe(true);
   expect(encode(rows)).toContain("\r\n");
   expect(await read(encode(rows))).toEqual(rows);
 });
 it("distinguishes organizations and senders", () => {
   const r = { ...empty(), 法人名: "会社" };
   expect(honorific(r)).toBe("御中");
-  expect(honorific({ ...r, 種別: "差出人" })).toBe("");
   expect(honorific({ ...r, 法人名: "会社御中" })).toBe("");
   expect(errors(empty()).length).toBeGreaterThanOrEqual(3);
 });
@@ -63,7 +62,7 @@ it("keeps the physical line numbers after blank records and quoted CRLF", async 
   );
   expect(rows.map(lineOf)).toEqual([3, 6]);
   expect(rows.map((row) => row.法人名)).toEqual(['会社 "北"', "会社南"]);
-  expect(rows[0]).toMatchObject({ 種別: "宛名", 郵便番号: "012-3456" });
+  expect(rows[0]).toMatchObject({ 郵便番号: "012-3456" });
   expect(rows.flatMap(errors)).toEqual([]);
 });
 
@@ -80,13 +79,12 @@ it("rejects an unclosed quote and a file with no address records", async () => {
     "CSVの引用符を確認してください",
   );
   await expect(read("郵便番号,住所1,氏名\n, ,")).rejects.toThrow(
-    "宛名データがありません",
+    "住所データがありません",
   );
 });
 
 it("round-trips UTF-8 BOM and CSV punctuation across all standard columns", async () => {
   const record = {
-    種別: "宛名",
     郵便番号: "012-3456",
     住所1: "北海道北町1-2",
     住所2: 'ビル "北", 101',
@@ -98,7 +96,7 @@ it("round-trips UTF-8 BOM and CSV punctuation across all standard columns", asyn
   };
   const exported = encode([record]);
   expect(exported).toBe(
-    '\ufeff種別,郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称\r\n宛名,012-3456,北海道北町1-2,"ビル ""北"", 101",株式会社見本,総務部,部長,山田 花子,先生',
+    '\ufeff郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称\r\n012-3456,北海道北町1-2,"ビル ""北"", 101",株式会社見本,総務部,部長,山田 花子,先生',
   );
   expect(await read(exported)).toEqual([record]);
 });
@@ -109,7 +107,7 @@ it("rejects invalid bytes in both supported input encodings", async () => {
   ).rejects.toThrow("UTF-8 または Shift_JIS で保存してください");
 });
 
-it("reports the missing required values and unknown type together", async () => {
+it("reports the missing required values independently of an unknown legacy column", async () => {
   const [row] = await read(
     "種別,郵便番号,住所1,氏名,部署名\n不明,１２３-４５６,,,営業部",
   );
@@ -117,7 +115,6 @@ it("reports the missing required values and unknown type together", async () => 
     "郵便番号は7桁で入力してください",
     "住所1が必要です",
     "氏名または法人名が必要です",
-    "種別は宛名または差出人です",
   ]);
 });
 
@@ -135,8 +132,6 @@ it.each([
   ["敬称指定", { 氏名: "山田", 敬称: "殿" }, "殿"],
   ["敬称付きの部署宛", { 部署名: "総務部御中" }, ""],
   ["敬称付きの個人宛", { 氏名: "山田先生", 敬称: "様" }, ""],
-  ["法人差出人", { 種別: "差出人", 敬称: "御中" }, ""],
-  ["個人差出人", { 種別: "差出人", 法人名: "", 氏名: "山田", 敬称: "様" }, ""],
 ])("%sの敬称を決める", (_kind, changes, expected) => {
   const row = { ...organization, ...changes };
   expect(errors(row)).toEqual([]);
@@ -151,4 +146,12 @@ it.each([
   expect(errors({ ...organization, 氏名: "山田", ...changes })).toEqual([
     "個人宛に御中は使えません",
   ]);
+});
+
+it("drops legacy purpose when reading a CSV", async () => {
+  const [row] = await read(
+    "種別,郵便番号,住所1,氏名\n差出人,100-0001,東京都,山田",
+  );
+  expect(row).not.toHaveProperty("種別");
+  expect(honorific(row)).toBe("様");
 });

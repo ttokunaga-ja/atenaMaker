@@ -13,7 +13,7 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
   await page.getByLabel("番地").fill("1-2-3");
   await page.getByText("一覧に追加").click();
   const download = page.waitForEvent("download");
-  await page.getByText("CSVをダウンロード").click();
+  await page.getByText("CSVを保存").click();
   const data = await readFile(await (await download).path());
   expect(data.toString()).toContain("東京都千代田区千代田1-2-3");
   expect(requests.join(" ")).not.toMatch(/Print-|pdf\.worker|\.ttf/);
@@ -36,7 +36,7 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
     .locator("input[type=file]")
     .setInputFiles({ name: "sample.csv", mimeType: "text/csv", buffer: data });
   await expect(page.locator("canvas")).toBeVisible();
-  await page.getByRole("tab", { name: "印刷プレビュー" }).click();
+  await page.getByRole("tab", { name: "用紙配置" }).click();
   await expect
     .poll(() =>
       page.locator("canvas").evaluate((c) => (c as HTMLCanvasElement).width),
@@ -96,13 +96,18 @@ test("builder handles multiple candidates, editing and duplicate management", as
   await expect(page.getByLabel("番地")).toHaveValue("123");
   await expect(page.getByLabel("建物名")).toHaveValue("見本ビル");
   await page.getByText("一覧に追加").click();
+  await page.getByRole("button", { name: "その他の操作" }).last().click();
   await page.getByText("複製", { exact: true }).click();
-  await expect(page.getByText("同じ宛名が一覧にあります。")).toBeVisible();
-  await page.getByText("編集", { exact: true }).last().click();
+  await expect(
+    page.getByText("同じ住所データが一覧にあります。"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "編集" }).last().click();
   await page.getByLabel("氏名").fill("架空次郎");
   await page.getByText("変更を反映").click();
-  await page.getByLabel("2件目を上へ").click();
+  await page.getByRole("button", { name: "その他の操作" }).last().click();
+  await page.getByText("上へ移動").click();
   await expect(page.locator("ol li").first()).toContainText("架空次郎");
+  await page.getByRole("button", { name: "その他の操作" }).last().click();
   await page.getByText("削除", { exact: true }).last().click();
   await expect(page.locator("ol li")).toHaveCount(1);
   expect(
@@ -122,21 +127,23 @@ test("paper and direction changes update preview and downloaded pages", async ({
 }, testInfo) => {
   await page.goto("/");
   await page.locator("input[type=file]").setInputFiles("public/sample.csv");
+  await page.getByText("詳細設定").click();
   await expect(page.getByLabel("用紙サイズ")).toHaveValue("A4");
   await expect(page.getByRole("button", { name: "縦書き" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await page.getByRole("button", { name: "横書き" }).click();
+  await page.getByText("詳細設定").click();
   for (const [paper, w, h, pages] of [
     ["A4", 210, 297, 1],
     ["A3", 297, 420, 1],
-    ["A5", 148, 210, 2],
+    ["A5", 148, 210, 3],
     ["B5", 182, 257, 2],
   ] as const) {
     await page.getByLabel("用紙サイズ").selectOption(paper);
-    await expect(page.getByText(paper + "用紙 " + pages + "枚")).toBeVisible();
-    await page.getByRole("tab", { name: "印刷プレビュー" }).click();
+    await expect(page.getByRole("link", { name: "PDFを保存" })).toBeVisible();
+    await page.getByRole("tab", { name: "用紙配置" }).click();
     await expect
       .poll(() =>
         page
@@ -156,6 +163,7 @@ test("paper and direction changes update preview and downloaded pages", async ({
     if (testInfo.project.name === "chrome")
       await file.saveAs(testInfo.outputPath(paper + ".pdf"));
   }
+  await page.getByText("詳細設定").click();
   await page.getByRole("button", { name: "縦書き" }).click();
   await expect(page.locator("canvas")).toBeVisible();
 });
@@ -176,9 +184,9 @@ test("shared site palette follows OS, including mobile navigation", async ({
     "background-color",
     "rgb(0, 0, 0)",
   );
-  for (const title of ["CSV作成", "使い方", "プライバシー", "宛名印刷"]) {
+  for (const title of ["CSV作成", "使い方", "宛名PDF"]) {
     await page
-      .getByRole("navigation")
+      .getByRole("navigation", { name: "メイン" })
       .getByRole("link", { name: title })
       .click();
     await expect(page.locator("h1")).toBeVisible();
@@ -192,44 +200,22 @@ test("shared site palette follows OS, including mobile navigation", async ({
   }
 });
 
-test("separate envelope sides, sheet preview, sender copies and unavailable paper", async ({
+test("paper edges fit a large label without changing its physical size", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.locator("input[type=file]").setInputFiles({
-    name: "mixed.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from(
-      "種別,氏名,郵便番号,住所1\n宛名,見本太郎,1000001,見本市1-2-3\n宛名,見本花子,1000002,見本市1-2-4\n差出人,差出太郎,0123456,見本市一丁目2番3号",
-    ),
-  });
-  const preview = page.locator('canvas[aria-label="封筒プレビュー"]');
-  await expect(preview).toBeVisible();
-  await expect(page.getByText(/ラベル 90 × 140 mm/)).toBeVisible();
-  await page.getByRole("button", { name: "次のラベル" }).click();
-  await expect(page.getByText("2 / 2 枚目")).toBeVisible();
-  await page.getByRole("button", { name: "裏面・差出人" }).click();
-  await expect(page.getByText(/ラベル 45 × 90 mm/)).toBeVisible();
-  await expect(page.getByText("1 / 1 枚目")).toBeVisible();
-  await page.getByLabel(/選択中の有効な宛名/).check();
-  await expect(page.getByText("1 / 2 枚目")).toBeVisible();
-  await page.getByLabel("封筒の規格").selectOption("洋形長3号");
-  await expect(page.getByRole("button", { name: "横書き" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(preview).toBeVisible();
-  await page.getByRole("button", { name: "表面・宛名" }).click();
+  await page.locator("input[type=file]").setInputFiles("public/sample.csv");
   await page.getByLabel("封筒の規格").selectOption("角形2号");
   await page.getByLabel("用紙サイズ").selectOption("A5");
-  await expect(page.getByRole("alert")).toContainText("収まりません");
-  await expect(page.getByText("PDFを保存")).toHaveCount(0);
-  await page.getByLabel("用紙サイズ").selectOption("A4");
-  await expect(preview).toBeVisible();
-  await page.getByRole("tab", { name: "印刷プレビュー" }).click();
-  await expect(page.getByText("1 / 2 ページ")).toBeVisible();
+  await page.getByRole("tab", { name: "用紙配置" }).click();
+  await expect(page.getByText("1 / 3 ページ")).toBeVisible();
   await page.getByRole("button", { name: "次へ", exact: true }).click();
+  await expect(page.getByText("2 / 3 ページ")).toBeVisible();
+  await page.getByRole("button", { name: "通常配置" }).click();
+  await expect(page.getByRole("alert")).toContainText("収まりません");
+  await expect(page.getByRole("link", { name: "PDFを保存" })).toHaveCount(0);
+  await page.getByLabel("用紙サイズ").selectOption("A4");
+  await expect(page.locator("canvas")).toBeVisible();
   await page.getByRole("tab", { name: "封筒プレビュー" }).click();
-  await expect(page.getByText("2 / 2 枚目")).toBeVisible();
-  await expect(preview).toBeVisible();
+  await expect(page.getByText("2 / 3 枚目")).toBeVisible();
 });

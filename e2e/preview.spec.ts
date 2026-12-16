@@ -16,18 +16,19 @@ test("the envelope shows exactly the corresponding sheet pixels across columns, 
       ].join("\n"),
     ),
   });
+  await page.getByText("詳細設定", { exact: true }).click();
   await page.getByLabel("書体").selectOption("serif");
   await page.getByLabel("切り取り線").uncheck();
   const label = page.locator('canvas[aria-label="封筒プレビュー"]');
-  const paper = page.locator('canvas[aria-label="印刷プレビュー"]');
+  const paper = page.locator('canvas[aria-label="用紙配置"]');
   const images = new Set<string>();
-  // A4 portrait, long 3 front, centered 2 x 2 grid, in mm.
+  // A4 portrait, long 3 front, corners of a 2 x 2 grid, in mm.
   const positions = [
-    [15, 8.5],
-    [105, 8.5],
-    [15, 148.5],
-    [105, 148.5],
-    [15, 8.5],
+    [0, 0],
+    [120, 0],
+    [0, 157],
+    [120, 157],
+    [0, 0],
   ];
   for (const [i, [x, y]] of positions.entries()) {
     if (i) await page.getByRole("button", { name: "次のラベル" }).click();
@@ -37,7 +38,7 @@ test("the envelope shows exactly the corresponding sheet pixels across columns, 
       (c as HTMLCanvasElement).toDataURL(),
     );
     images.add(actual);
-    await page.getByRole("tab", { name: "印刷プレビュー" }).click();
+    await page.getByRole("tab", { name: "用紙配置" }).click();
     await expect(paper).toBeVisible();
     const expected = await paper.evaluate(
       (c, [x, y]) => {
@@ -71,26 +72,26 @@ test("the envelope shows exactly the corresponding sheet pixels across columns, 
   expect(images.size).toBe(5);
 });
 
-test("sender copies follow the selected recipients, including the one-copy boundary", async ({
+test("the same selected addresses can be used on both sides", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.locator("input[type=file]").setInputFiles("public/sample.csv");
-  await page.getByText(/印刷対象を選ぶ/).click();
+  await page.locator("input[type=file]").setInputFiles({
+    name: "shared.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "郵便番号,住所1,氏名\n0123456,見本市1,山田 太郎\n0123457,見本市2,佐藤 花子\n0123458,見本市3,鈴木 一郎",
+    ),
+  });
+  await page.getByText(/出力対象を選ぶ/).click();
   await page.getByLabel(/2行目/).uncheck();
+  await page.getByRole("button", { name: "次のラベル" }).click();
   await page.getByRole("button", { name: "裏面・差出人" }).click();
-  const repeat = page.getByLabel(/選択中の有効な宛名/);
-  await repeat.check();
-  await expect(page.getByLabel("部数")).toBeDisabled();
-  await expect(page.getByText("1 / 1 枚目")).toBeVisible();
-  await repeat.uncheck();
-  await page.getByLabel("部数").fill("13");
-  await expect(page.getByText("1 / 13 枚目")).toBeVisible();
-  await page.getByRole("tab", { name: "印刷プレビュー" }).click();
-  await expect(page.getByText("1 / 2 ページ")).toBeVisible();
+  await expect(page.getByText("2 / 2 枚目")).toBeVisible();
+  await expect(page.getByLabel(/2行目/)).not.toBeChecked();
+  await expect(page.getByLabel("部数")).toHaveCount(0);
   await page.getByRole("button", { name: "表面・宛名" }).click();
-  await expect(page.getByText("1 / 1 枚目")).toBeVisible();
-  await expect(page.getByLabel("部数")).toHaveValue("1");
+  await expect(page.getByText("2 / 2 枚目")).toBeVisible();
 });
 
 test("a protected address too tall for a short sender label blocks export and recovers in horizontal mode", async ({
@@ -101,10 +102,12 @@ test("a protected address too tall for a short sender label blocks export and re
     name: "sender.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "種別,郵便番号,住所1,氏名\n差出人,0123456,東京都千代田区丸の内一丁目2番3号,山田 太郎",
+      "郵便番号,住所1,氏名\n0123456,東京都千代田区丸の内一丁目2番3号,山田 太郎",
     ),
   });
   await page.getByLabel("封筒の規格").selectOption("洋形2号");
+  await page.getByRole("button", { name: "裏面・差出人" }).click();
+  await page.getByText("詳細設定", { exact: true }).click();
   const save = page.getByRole("link", { name: "PDFを保存" });
   await expect(save).toBeVisible();
   await page.getByRole("button", { name: "縦書き" }).click();

@@ -52,7 +52,7 @@ test.each(["Sans", "Serif"])(
       for (const back of [true, false])
         for (const vertical of [true, false]) {
           for (const [key, r] of Object.entries(examples)) {
-            const row = { ...r, 種別: back ? "差出人" : "宛名" };
+            const row = r;
             const label = [
               name,
               back ? "裏" : "表",
@@ -66,6 +66,7 @@ test.each(["Sans", "Serif"])(
               ((back ? bh - 4 : fh - 8) * 72) / 25.4,
               vertical,
               back ? 12 : 20,
+              back,
             );
             // In the short dimension a protected run can legitimately exceed a column.
             if (!layout) {

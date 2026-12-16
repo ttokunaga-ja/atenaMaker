@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+
+test("shared navigation links to the guide, terms and privacy", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "メイン" })
+    .getByRole("link", { name: "使い方" })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "使い方" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "このページの目次" })
+      .getByRole("link", { name: "用紙配置を確認する" }),
+  ).toBeVisible();
+  const docs = page.getByRole("navigation", { name: "文書" });
+  await docs.getByRole("link", { name: "利用規約" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "利用規約" }),
+  ).toBeVisible();
+  await docs.getByRole("link", { name: "プライバシーポリシー" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "プライバシーポリシー" }),
+  ).toBeVisible();
+});
+
+test("terms and privacy remain available after the document cache is ready", async ({
+  context,
+  page,
+}) => {
+  await page.goto("/terms");
+  await expect(
+    page.getByText("オフライン利用可", { exact: true }),
+  ).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "利用規約" }),
+  ).toBeVisible();
+  await page
+    .getByRole("contentinfo")
+    .getByRole("link", { name: "プライバシーポリシー" })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "プライバシーポリシー" }),
+  ).toBeVisible();
+});

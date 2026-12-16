@@ -1,7 +1,13 @@
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PrintScaling, rgb, type PDFPage } from "pdf-lib";
 import { lineOf, type Row } from "./csv";
-import { sheetFor, type Settings, type Sheet } from "./sheet";
+import {
+  sheetFor,
+  slotAt,
+  cutPositions,
+  type Settings,
+  type Sheet,
+} from "./sheet";
 import { typeset } from "./typeset";
 
 export type Output = {
@@ -15,27 +21,26 @@ const fonts = {
   serif: "/fonts/NotoSerifJP-Regular.ttf",
 };
 const pt = 72 / 25.4;
-function guides(page: PDFPage, s: Sheet) {
+function guides(page: PDFPage, s: Sheet, count: number) {
   const stroke = {
     thickness: 0.35,
     color: rgb(0.55, 0.55, 0.55),
     dashArray: [3, 3],
   };
-  const x0 = s.originX * pt,
-    y0 = s.originY * pt;
-  for (let i = 0; i <= s.columns; i++) {
-    const x = x0 + i * s.labelWidth * pt;
+  const cuts = cutPositions(s, count);
+  for (const mm of cuts.x) {
+    const x = mm * pt;
     page.drawLine({
-      start: { x, y: y0 },
-      end: { x, y: s.paperHeight * pt - y0 },
+      start: { x, y: 0 },
+      end: { x, y: s.paperHeight * pt },
       ...stroke,
     });
   }
-  for (let i = 0; i <= s.rows; i++) {
-    const y = y0 + i * s.labelHeight * pt;
+  for (const mm of cuts.y) {
+    const y = (s.paperHeight - mm) * pt;
     page.drawLine({
-      start: { x: x0, y },
-      end: { x: s.paperWidth * pt - x0, y },
+      start: { x: 0, y },
+      end: { x: s.paperWidth * pt, y },
       ...stroke,
     });
   }
@@ -44,11 +49,7 @@ export async function generate(
   rows: Row[],
   settings: Settings,
 ): Promise<Omit<Output, "url">> {
-  if (!rows.length) throw Error("印刷する宛名を選択してください。");
-  if (
-    rows.some((r) => (r.種別 || "宛名") !== (settings.back ? "差出人" : "宛名"))
-  )
-    throw Error("表面の宛名と裏面の差出人は別々に印刷してください。");
+  if (!rows.length) throw Error("出力する住所を選択してください。");
   if (!Number.isFinite(settings.size) || settings.size <= 0)
     throw Error("文字サイズが不正です。");
   const sheet = sheetFor(settings);
@@ -73,7 +74,7 @@ export async function generate(
     if (!layout) {
       const ref = lineOf(row)
         ? `CSVの${lineOf(row)}行目`
-        : `印刷対象の ${index + 1} 件目`;
+        : `出力対象の ${index + 1} 件目`;
       layout = typeset(
         row,
         font,
@@ -81,6 +82,7 @@ export async function generate(
         (sheet.labelHeight - 2 * pad) * pt,
         settings.vertical,
         settings.size,
+        settings.back,
       );
       if (!layout)
         throw Error(
@@ -105,15 +107,11 @@ export async function generate(
     const slot = index % sheet.faces;
     if (slot === 0) {
       page = pdf.addPage([sheet.paperWidth * pt, sheet.paperHeight * pt]);
-      if (settings.lines) guides(page, sheet);
+      if (settings.lines)
+        guides(page, sheet, Math.min(sheet.faces, rows.length - index));
     }
-    const x = sheet.originX + (slot % sheet.columns) * sheet.labelWidth + pad;
-    const top =
-      sheet.paperHeight -
-      sheet.originY -
-      Math.floor(slot / sheet.columns) * sheet.labelHeight -
-      pad;
-    layout.draw(page!, x * pt, top * pt);
+    const { x, y } = slotAt(sheet, slot);
+    layout.draw(page!, (x + pad) * pt, (sheet.paperHeight - y - pad) * pt);
     labels.push(layout.metrics);
   }
   return { bytes: await pdf.save({ useObjectStreams: false }), sheet, labels };

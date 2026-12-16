@@ -1,0 +1,265 @@
+import TableViewOutlined from "@mui/icons-material/TableViewOutlined";
+import MailOutline from "@mui/icons-material/MailOutline";
+import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
+import PictureAsPdfOutlined from "@mui/icons-material/PictureAsPdfOutlined";
+import { Box, Link, Stack, Typography } from "@mui/material";
+import { envelopes } from "./sheet";
+import type { ReactNode } from "react";
+
+export const documents = {
+  "/guide": "使い方",
+  "/terms": "利用規約",
+  "/privacy": "プライバシーポリシー",
+};
+
+type DocumentPath = keyof typeof documents;
+type Section = [id: string, title: string, content: ReactNode];
+
+const steps = [
+  TableViewOutlined,
+  MailOutline,
+  GridViewOutlined,
+  PictureAsPdfOutlined,
+];
+const sections: Record<DocumentPath, Section[]> = {
+  "/guide": [
+    [
+      "csv",
+      "CSVを用意する",
+      <>
+        住所を <Link href="/csv">CSV作成</Link> で登録するか、
+        <Link href="/sample.csv" download>
+          見本CSV
+        </Link>{" "}
+        を使って一覧を用意します。郵便番号の先頭の0は保持してください。必須項目は郵便番号と住所1、氏名または法人名です。読み込みは
+        UTF-8 と Shift_JIS、保存は UTF-8（BOM付き）に対応します。
+      </>,
+    ],
+    [
+      "envelope",
+      "封筒を確認する",
+      <>
+        宛名PDFでCSVを開き、表面・宛名か裏面・差出人を選びます。同じ住所を両方に使用できます。表面は指定した敬称を使い、空欄の場合は氏名に「様」、法人・部署に「御中」を付けます。裏面では敬称欄を使用しません。氏名や法人名の欄に敬称を含めた場合は確認してください。
+      </>,
+    ],
+    [
+      "paper",
+      "用紙配置を確認する",
+      <>
+        A3・A4・A5・JIS
+        B5から用紙を選び、「用紙配置」でラベルの寸法と裁断位置を確認します。用紙端を使う配置では内側を裁断します。文字や裁断の目印が欠ける場合は通常配置を選んでください。
+      </>,
+    ],
+    [
+      "save",
+      "PDFを保存する",
+      <>
+        「PDFを保存」で選択中の住所を1件につき1面に出力します。PDFを開き、選んだ用紙と片面、実際のサイズ（100%）で試し刷りしてから、裁断して貼り付けてください。封筒プレビューの切手・封かん部分のガイドは貼り付け時の目安です。
+      </>,
+    ],
+    [
+      "reference",
+      "CSVの列と対応封筒",
+      <>
+        CSVの先頭行は「郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称」です。住所2には建物名や部屋番号を入力します。入力種別は保存しません。定義外の列は読み込み時に無視されます。
+        <br />
+        対応封筒は{Object.keys(envelopes).join("、")}
+        です。角形A4号は角20とも呼ばれます。
+      </>,
+    ],
+    [
+      "errors",
+      "エラーが出たとき",
+      "表示された行をCSV作成で修正して再度読み込むか、「出力対象を選ぶ」でその行を外してください。ラベルに収まらないときは基準サイズと表記を確認してください。用紙が小さい場合は用紙端を使う設定や大きい用紙を選んでください。",
+    ],
+  ],
+  "/terms": [
+    [
+      "service",
+      "サービスの範囲",
+      "atenaMakerは、住所のCSVを作成し、封筒に貼るラベルのPDFを端末内で作成するツールです。",
+    ],
+    [
+      "use",
+      "利用時の確認",
+      "扱う権限のある住所を使用してください。保存したCSVやPDFは利用者が管理し、出力前に氏名・住所・敬称と封筒に対する位置を確認してください。法令に違反する目的での利用は禁止します。",
+    ],
+    [
+      "rights",
+      "知的財産権",
+      "アプリ本体と同梱素材にはそれぞれの権利やライセンスが適用されます。入力したデータの権利はアプリへの入力によって移転しません。",
+    ],
+    [
+      "changes",
+      "出力結果とサービス・規約の変更",
+      "機器や印刷設定によって出力結果が異なるため、使用前に試し刷りを行ってください。アプリの機能や提供条件、本規約を変更し、または提供を終了することがあります。",
+    ],
+  ],
+  "/privacy": [
+    [
+      "data",
+      "端末内での処理",
+      "CSV、郵便番号、住所、氏名、生成したPDFはブラウザ内で処理します。入力データをサーバーへ送信せず、ブラウザの永続ストレージには保存しません。ファイルの差し替え、クリア、画面を離れたときにアプリが保持する入力データを破棄します。",
+    ],
+    [
+      "network",
+      "通信とキャッシュ",
+      "配信元からアプリやフォント、CSV作成用の郵便番号辞書などの静的ファイルを取得し、オフライン利用のためにキャッシュします。住所補完はダウンロードした辞書を端末内で検索します。配信元には通常のアクセス情報が届きます。アクセス解析サービスは使用しません。",
+    ],
+    [
+      "files",
+      "保存ファイルの管理",
+      "必要なCSV・PDFはページを離れる前に保存してください。保存したファイルやブラウザの入力履歴、プリンターの履歴は利用者が管理してください。",
+    ],
+  ],
+};
+
+export function Info({ path }: { path: string }) {
+  const active = Object.hasOwn(documents, path)
+    ? (path as DocumentPath)
+    : "/guide";
+  const content = sections[active];
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: {
+          xs: "minmax(0, 1fr)",
+          md: "190px minmax(0, 760px) 190px",
+          xl: "235px minmax(0, 760px) 235px",
+        },
+        gap: { xs: 2, md: 4 },
+        justifyContent: "center",
+        my: { xs: 1, md: 3 },
+      }}
+    >
+      <Stack
+        component="nav"
+        aria-label="文書"
+        spacing={0.5}
+        direction={{ xs: "row", md: "column" }}
+        sx={{
+          alignSelf: "start",
+          flexWrap: "wrap",
+          fontSize: { xs: 13, md: 16 },
+        }}
+      >
+        {Object.entries(documents).map(([href, title]) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active === href ? "page" : undefined}
+            underline="hover"
+            sx={{
+              px: 1.5,
+              py: 1.25,
+              minHeight: 44,
+              borderRadius: 1,
+              bgcolor: active === href ? "action.selected" : "transparent",
+              fontWeight: active === href ? 700 : 400,
+            }}
+          >
+            {title}
+          </Link>
+        ))}
+      </Stack>
+      <Box
+        component="article"
+        sx={{
+          minWidth: 0,
+          borderInline: { md: 1 },
+          borderColor: "divider",
+          px: { md: 4 },
+          gridColumn: { md: 2 },
+          gridRow: { md: 1 },
+        }}
+      >
+        <Typography component="h1" variant="h3" sx={{ mb: 2 }}>
+          {documents[active]}
+        </Typography>
+        {active === "/guide" && (
+          <Typography color="text.secondary">
+            住所データは端末内で処理されます。
+          </Typography>
+        )}
+        {content.map(([id, title, body], index) => {
+          const Icon = active === "/guide" ? steps[index] : null;
+          return (
+            <Box
+              component="section"
+              id={id}
+              key={id}
+              sx={{
+                py: 2.5,
+                borderBottom: 1,
+                borderColor: "divider",
+                scrollMarginTop: "7rem",
+              }}
+            >
+              {Icon && (
+                <Icon
+                  sx={{
+                    float: "right",
+                    color: "primary.main",
+                    fontSize: 64,
+                    ml: 3,
+                    mt: 1,
+                    display: { xs: "none", lg: "block" },
+                  }}
+                />
+              )}
+              <Typography
+                component="h2"
+                variant="h5"
+                sx={{ mb: 1, fontWeight: 700 }}
+              >
+                {Icon && (
+                  <Box
+                    component="span"
+                    sx={{
+                      display: "inline-grid",
+                      placeItems: "center",
+                      width: 32,
+                      height: 32,
+                      borderRadius: "50%",
+                      bgcolor: "primary.main",
+                      color: "primary.contrastText",
+                      mr: 1.5,
+                      fontSize: 18,
+                    }}
+                  >
+                    {index + 1}
+                  </Box>
+                )}
+                {title}
+              </Typography>
+              <Typography sx={{ lineHeight: 1.9 }}>{body}</Typography>
+            </Box>
+          );
+        })}
+      </Box>
+      <Stack
+        component="nav"
+        aria-label="このページの目次"
+        spacing={0.5}
+        sx={{
+          alignSelf: "start",
+          gridRow: { xs: 3, md: 1 },
+          gridColumn: { md: 3 },
+        }}
+      >
+        <Typography fontWeight={700}>このページの目次</Typography>
+        {content.map(([id, title]) => (
+          <Link
+            key={id}
+            href={`#${id}`}
+            underline="hover"
+            sx={{ display: "flex", minHeight: 44, alignItems: "center" }}
+          >
+            {title}
+          </Link>
+        ))}
+      </Stack>
+    </Box>
+  );
+}

@@ -1,6 +1,5 @@
 import Papa from "papaparse";
 const columns = [
-  "種別",
   "郵便番号",
   "住所1",
   "住所2",
@@ -12,7 +11,6 @@ const columns = [
 ] as const;
 export type Row = Record<(typeof columns)[number], string>;
 export const empty = (): Row => ({
-  種別: "宛名",
   郵便番号: "",
   住所1: "",
   住所2: "",
@@ -26,12 +24,14 @@ export const normalizeZip = (s: string) =>
   s
     .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248))
     .replace(/[-－‐ー\s]/g, "");
+const honorificSuffix = /(様|御中|殿|先生)$/u;
+export const hasHonorific = (r: Row) =>
+  [r.氏名, r.部署名, r.法人名].some((value) =>
+    honorificSuffix.test(value.trim()),
+  );
+
 export function honorific(r: Row) {
-  if (
-    r.種別 === "差出人" ||
-    /(様|御中|殿|先生)$/.test(r.氏名 || r.部署名 || r.法人名)
-  )
-    return "";
+  if (honorificSuffix.test(r.氏名 || r.部署名 || r.法人名)) return "";
   return r.敬称 || (r.氏名 ? "様" : "御中");
 }
 export function errors(r: Row) {
@@ -41,10 +41,7 @@ export function errors(r: Row) {
   if (!r.住所1.trim()) issues.push("住所1が必要です");
   if (!r.氏名.trim() && !r.法人名.trim())
     issues.push("氏名または法人名が必要です");
-  if (r.種別 && !["宛名", "差出人"].includes(r.種別))
-    issues.push("種別は宛名または差出人です");
   if (
-    r.種別 !== "差出人" &&
     r.氏名 &&
     (r.敬称 === "御中" || /御中$/.test(r.法人名) || /御中$/.test(r.部署名))
   )
@@ -99,7 +96,7 @@ export async function readCsv(file: File) {
     lines.set(row, start);
     rows.push(row);
   }
-  if (!rows.length) throw Error("宛名データがありません");
+  if (!rows.length) throw Error("住所データがありません");
   return rows;
 }
 export const encode = (rows: Row[]) =>

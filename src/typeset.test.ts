@@ -69,12 +69,13 @@ test.each([
   [31, 71, true],
 ] as const)("fits a small sender label", (width, height, vertical) => {
   const result = typeset(
-    { ...sample, 種別: "差出人" },
+    sample,
     font,
     pt(width),
     pt(height),
     vertical,
     12,
+    true,
   );
   expect(result).toBeDefined();
   expect(result!.metrics.flatMap((m) => m.lines).join("")).not.toContain("様");
@@ -204,7 +205,6 @@ test("every envelope supports a standard address on either side in both directio
           height = pt(back ? bh - 4 : fh - 8);
         const row = {
           ...empty(),
-          種別: back ? "差出人" : "宛名",
           氏名: "山田 太郎",
           郵便番号: "1000001",
           住所1: "東京都千代田区丸の内1-2-3",
@@ -218,6 +218,7 @@ test("every envelope supports a standard address on either side in both directio
           height,
           vertical,
           back ? 12 : 20,
+          back,
         );
         expect(layout, description).toBeDefined();
         const page = pdf.addPage([width, height]);

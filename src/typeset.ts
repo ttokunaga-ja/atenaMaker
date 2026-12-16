@@ -46,10 +46,14 @@ type Option = {
   cost: number;
 };
 
-function fieldsFor(row: Row, nameSize: number, organization: boolean): Field[] {
-  const sender = row.種別 === "差出人";
+function fieldsFor(
+  row: Row,
+  nameSize: number,
+  organization: boolean,
+  sender: boolean,
+): Field[] {
   const zip = normalizeZip(row.郵便番号);
-  const suffix = honorific(row);
+  const suffix = sender ? "" : honorific(row);
   const fields: Field[] = [];
   const add = (
     field: string,
@@ -299,10 +303,10 @@ export function typeset(
   height: number,
   vertical: boolean,
   size: number,
+  sender = false,
 ) {
   if (!(width > 0 && height > 0 && size > 0)) return;
 
-  const sender = row.種別 === "差出人";
   const ascent = font.heightAtSize(1, { descender: false });
   const fullHeight = font.heightAtSize(1);
   const advances = new Map<string, number>();
@@ -314,7 +318,7 @@ export function typeset(
     return measured;
   };
   function compose(organization: boolean) {
-    const fields = fieldsFor(row, size, organization);
+    const fields = fieldsFor(row, size, organization, sender);
     const zip = fields[0];
     const gap = (i: number) =>
       i > 0 && fields[i].group !== fields[i - 1].group

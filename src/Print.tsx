@@ -13,18 +13,21 @@ import {
   Typography,
 } from "@mui/material";
 import Preview from "./Preview";
+import SettingsIcon from "@mui/icons-material/SettingsOutlined";
+import DownloadIcon from "@mui/icons-material/Download";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { useState, useEffect, useRef, useMemo } from "react";
-import { readCsv, errors, lineOf, type Row } from "./csv";
+import { readCsv, errors, hasHonorific, lineOf, type Row } from "./csv";
 import { generate, type Output } from "./pdf";
 import { defaults, papers, envelopes, sheetFor, type Settings } from "./sheet";
 export default function Print() {
   const [rows, setRows] = useState<Row[]>([]),
     [excluded, setExcluded] = useState(new Set<Row>()),
-    [settings, setSettings] = useState(defaults),
-    [copies, setCopies] = useState(1),
-    [repeatSender, setRepeatSender] = useState(false);
+    [settings, setSettings] = useState(defaults);
   const sheet = sheetFor(settings);
+  const [expanded, setExpanded] = useState(false);
+  const [previewRow, setPreviewRow] = useState<Row>();
+  const [view, setView] = useState<"envelope" | "paper">("envelope");
   const [error, setError] = useState(""),
     [output, setOutput] = useState<Output>(),
     [file, setFile] = useState(""),
@@ -32,39 +35,21 @@ export default function Print() {
   const input = useRef<HTMLInputElement>(null),
     version = useRef(0);
   const issues = useMemo(() => rows.map(errors), [rows]);
-  const recipients = rows.filter((r) => r.種別 !== "差出人");
-  const senderCount = rows.length - recipients.length;
-  const activeRows = useMemo(
-    () => rows.filter((r) => (r.種別 === "差出人") === settings.back),
-    [rows, settings.back],
-  );
   const selected = useMemo(
-    () => activeRows.filter((r) => !excluded.has(r)),
-    [activeRows, excluded],
+    () => rows.filter((r) => !excluded.has(r)),
+    [rows, excluded],
   );
-  const recipientCount = recipients.filter(
-    (r) => !excluded.has(r) && !errors(r).length,
-  ).length;
-  const canRepeat =
-    settings.back && selected.length === 1 && recipientCount > 0;
-  const matching = canRepeat && repeatSender;
-  const quantity = matching ? recipientCount : copies;
-  const invalid = rows.some(
-    (r, i) =>
-      !excluded.has(r) &&
-      issues[i].length &&
-      (r.種別 === "差出人") === settings.back,
-  );
+  const invalid = rows.some((r, i) => !excluded.has(r) && issues[i].length);
   function switchSide(back: boolean) {
     change();
     setSettings((prev) => ({ ...prev, back, size: back ? 12 : 20 }));
-    setCopies(1);
-    setRepeatSender(false);
   }
   function reset() {
     version.current++;
     setFile("");
     setRows([]);
+    setPreviewRow(undefined);
+    setView("envelope");
     switchSide(false);
     setExcluded(new Set());
     setError("");
@@ -80,7 +65,6 @@ export default function Print() {
       const data = await readCsv(f);
       if (id === version.current) {
         setRows(data);
-        switchSide(data.every((row) => row.種別 === "差出人"));
         setFile(f.name);
       }
     } catch (e) {
@@ -95,10 +79,7 @@ export default function Print() {
       url = "";
     const timer = setTimeout(async () => {
       try {
-        const result = await generate(
-          Array.from({ length: quantity }, () => selected).flat(),
-          settings,
-        );
+        const result = await generate(selected, settings);
         if (!active) return;
         url = URL.createObjectURL(
           new Blob([new Uint8Array(result.bytes)], { type: "application/pdf" }),
@@ -113,7 +94,7 @@ export default function Print() {
       clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [selected, settings, quantity, invalid, matching]);
+  }, [selected, settings, invalid]);
   function change() {
     setError("");
     setOutput(undefined);
@@ -236,44 +217,53 @@ export default function Print() {
     );
   return (
     <>
-      <Typography variant="h3" component="h1" mb={3}>
-        印刷プレビュー
-      </Typography>
       {pick}
       <Box
+        component="h1"
         sx={{
-          display: "grid",
-          gap: 3,
-          gridTemplateColumns: {
-            xs: "minmax(0, 1fr)",
-            md: "minmax(0, 300px) minmax(0, 1fr)",
-          },
-          alignItems: "start",
+          position: "absolute",
+          width: "1px",
+          height: "1px",
+          overflow: "hidden",
+          clipPath: "inset(50%)",
         }}
       >
+        宛名PDF
+      </Box>
+      <Stack spacing={1}>
         <Stack
-          component={Paper}
-          variant="outlined"
-          spacing={2}
-          sx={{ p: { xs: 1.5, sm: 2 } }}
+          direction="row"
+          flexWrap="wrap"
+          alignItems="center"
+          useFlexGap
+          gap={1.5}
         >
-          <Typography
-            component="strong"
-            fontWeight={700}
-            sx={{ overflowWrap: "anywhere" }}
-          >
-            {file}
-          </Typography>
-          <Typography color="text.secondary">
-            宛名 {recipients.length}件・差出人 {senderCount}件
-          </Typography>
-          <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
-            <Button onClick={() => input.current?.click()}>変更</Button>
+          <Stack direction="row" alignItems="center" sx={{ minWidth: 0 }}>
+            <Button
+              variant="outlined"
+              onClick={() => input.current?.click()}
+              sx={{
+                textTransform: "none",
+                minWidth: 0,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {file}
+            </Button>
             <Button onClick={reset}>クリア</Button>
           </Stack>
-          <Typography variant="h6" component="h2">
-            貼り付け先
-          </Typography>
+          <ToggleButtonGroup
+            color="primary"
+            exclusive
+            aria-label="出力する面"
+            value={settings.back ? "back" : "front"}
+            onChange={(_, v) => {
+              if (v) switchSide(v === "back");
+            }}
+          >
+            <ToggleButton value="front">表面・宛名</ToggleButton>
+            <ToggleButton value="back">裏面・差出人</ToggleButton>
+          </ToggleButtonGroup>
           <TextField
             id="envelope"
             label="封筒の規格"
@@ -296,33 +286,68 @@ export default function Print() {
               </option>
             ))}
           </TextField>
-          <ToggleButtonGroup
-            color="primary"
-            exclusive
-            fullWidth
-            aria-label="印刷する面"
-            value={settings.back ? "back" : "front"}
-            onChange={(_, v) => {
-              if (v) switchSide(v === "back");
+          <TextField
+            id="print-paper"
+            label="用紙サイズ"
+            select
+            slotProps={{ select: { native: true } }}
+            value={settings.paper}
+            onChange={(e) => {
+              change();
+              setSettings({
+                ...settings,
+                paper: e.target.value as Settings["paper"],
+              });
             }}
           >
-            <ToggleButton value="front" disabled={!recipients.length}>
-              表面・宛名
-            </ToggleButton>
-            <ToggleButton value="back" disabled={!senderCount}>
-              裏面・差出人
-            </ToggleButton>
-          </ToggleButtonGroup>
-          {rows.some(
-            (r, i) =>
-              issues[i].length &&
-              !excluded.has(r) &&
-              (r.種別 === "差出人") !== settings.back,
-          ) && (
-            <Alert severity="warning">
-              もう一方の面に入力エラーがあります。切り替えて確認してください。
-            </Alert>
+            {Object.entries(papers).map(([key, [w, h]]) => (
+              <option key={key} value={key}>
+                {key === "B5" ? "JIS B5" : key}（{w} × {h} mm）
+              </option>
+            ))}
+          </TextField>
+
+          <Button
+            startIcon={<SettingsIcon />}
+            variant="outlined"
+            aria-expanded={expanded}
+            aria-controls="display-settings"
+            onClick={() => setExpanded(!expanded)}
+          >
+            詳細設定
+          </Button>
+          {output ? (
+            <Button
+              variant="contained"
+              startIcon={<DownloadIcon />}
+              href={output.url}
+              download="atena.pdf"
+              sx={{ ml: "auto" }}
+            >
+              PDFを保存
+            </Button>
+          ) : (
+            <Button
+              variant="contained"
+              startIcon={<DownloadIcon />}
+              disabled
+              sx={{ ml: "auto" }}
+            >
+              PDFを保存
+            </Button>
           )}
+        </Stack>
+        <Paper
+          id="display-settings"
+          variant="outlined"
+          sx={{
+            display: expanded ? "grid" : "none",
+            gridTemplateColumns: "repeat(auto-fit,minmax(165px,1fr))",
+            alignItems: "center",
+            p: 2,
+            gap: 2,
+          }}
+        >
           {!settings.back && sheet.envelopeWidth < sheet.envelopeHeight && (
             <FormControlLabel
               label="既存の郵便番号枠をガイド表示"
@@ -331,7 +356,10 @@ export default function Print() {
                   checked={settings.zipFrame}
                   onChange={() => {
                     change();
-                    setSettings({ ...settings, zipFrame: !settings.zipFrame });
+                    setSettings({
+                      ...settings,
+                      zipFrame: !settings.zipFrame,
+                    });
                   }}
                 />
               }
@@ -397,58 +425,6 @@ export default function Print() {
               </option>
             ))}
           </TextField>
-          <Typography variant="h6" component="h2">
-            印刷用紙
-          </Typography>
-          <TextField
-            id="print-paper"
-            label="用紙サイズ"
-            select
-            slotProps={{ select: { native: true } }}
-            value={settings.paper}
-            onChange={(e) => {
-              change();
-              setSettings({
-                ...settings,
-                paper: e.target.value as Settings["paper"],
-              });
-            }}
-          >
-            {Object.entries(papers).map(([key, [w, h]]) => (
-              <option key={key} value={key}>
-                {key === "B5" ? "JIS B5" : key}（{w} × {h} mm）
-              </option>
-            ))}
-          </TextField>
-          {canRepeat && (
-            <FormControlLabel
-              label={`選択中の有効な宛名と同じ枚数（${recipientCount}枚）`}
-              control={
-                <Checkbox
-                  checked={matching}
-                  onChange={() => {
-                    change();
-                    setRepeatSender(!repeatSender);
-                  }}
-                />
-              }
-            />
-          )}
-          <TextField
-            id="print-copies"
-            disabled={matching}
-            label="部数"
-            type="number"
-            slotProps={{ htmlInput: { min: 1, max: 100 } }}
-            value={quantity}
-            onChange={(e) => {
-              const n = Math.max(1, Math.min(100, Math.floor(+e.target.value)));
-              if (n !== copies) {
-                change();
-                setCopies(n);
-              }
-            }}
-          />
           <FormControlLabel
             label="切り取り線"
             control={
@@ -461,109 +437,115 @@ export default function Print() {
               />
             }
           />
-          <Box component="details" open={invalid || undefined}>
-            <Box
-              component="summary"
-              sx={{ cursor: "pointer", minHeight: 44, py: 1 }}
-            >
-              印刷対象を選ぶ（{selected.length} / {activeRows.length}件）
-            </Box>
-            <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
-              <Button
-                onClick={() => {
+
+          <FormControlLabel
+            label="用紙端を使う"
+            control={
+              <Checkbox
+                checked={settings.edge}
+                onChange={(_, edge) => {
                   change();
-                  setExcluded(
-                    new Set(
-                      [...excluded].filter((r) => !activeRows.includes(r)),
-                    ),
-                  );
+                  setSettings({ ...settings, edge });
                 }}
-              >
-                全選択
-              </Button>
-              <Button
-                onClick={() => {
-                  change();
-                  setExcluded(new Set([...excluded, ...activeRows]));
-                }}
-              >
-                全解除
-              </Button>
-            </Stack>
-            {rows.map(
-              (r, i) =>
-                (r.種別 === "差出人") === settings.back && (
-                  <FormControlLabel
-                    key={i}
-                    sx={{
-                      m: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      overflowWrap: "anywhere",
-                    }}
-                    control={
-                      <Checkbox
-                        checked={!excluded.has(r)}
-                        onChange={() => {
-                          change();
-                          const next = new Set(excluded);
-                          if (!next.delete(r)) next.add(r);
-                          setExcluded(next);
-                        }}
-                      />
-                    }
-                    label={
-                      <>
-                        {lineOf(r)}行目　{r.氏名 || r.法人名}
-                        {issues[i].length > 0 && (
-                          <Typography component="span" color="error.main">
-                            {" "}
-                            {issues[i].join("、")}
-                          </Typography>
-                        )}
-                      </>
-                    }
-                  />
-                ),
-            )}
-          </Box>
-        </Stack>
-        <Stack
-          component={Paper}
-          variant="outlined"
-          spacing={2}
-          sx={{ p: { xs: 1.5, sm: 2 } }}
+              />
+            }
+          />
+        </Paper>
+        <Box
+          component="details"
+          open={invalid || undefined}
+          sx={{ "&[open]": { maxHeight: 300, overflow: "auto" } }}
         >
-          <Typography component="strong" fontWeight={700}>
-            {settings.envelope}・{settings.back ? "裏面の差出人" : "表面の宛名"}
-            　{sheet.labelWidth} × {sheet.labelHeight} mm
-          </Typography>
-          <Typography color="text.secondary">
-            {sheet.faces > 0 && (
-              <>
-                <span>
-                  {settings.paper}用紙{" "}
-                  {Math.ceil((selected.length * quantity) / sheet.faces)}枚
-                </span>
-                （自動{sheet.faces}
-                面）・実際のサイズ（100%）で印刷してください。
-              </>
-            )}
-          </Typography>
-          {alert ||
-            (invalid ? (
-              <Alert severity="error">
-                エラーの行を除外するか、CSVを修正して再読み込みしてください。
-              </Alert>
-            ) : !selected.length ? (
-              <Typography>対象を選んでください。</Typography>
-            ) : output ? (
-              <Preview output={output} />
-            ) : (
-              <Typography role="status">PDFを生成しています…</Typography>
-            ))}
-        </Stack>
-      </Box>
+          <Box
+            component="summary"
+            sx={{ cursor: "pointer", minHeight: 44, py: 1 }}
+          >
+            出力対象を選ぶ（{selected.length} / {rows.length}件）
+          </Box>
+          <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
+            <Button
+              onClick={() => {
+                change();
+                setExcluded(
+                  new Set([...excluded].filter((r) => !rows.includes(r))),
+                );
+              }}
+            >
+              全選択
+            </Button>
+            <Button
+              onClick={() => {
+                change();
+                setExcluded(new Set([...excluded, ...rows]));
+              }}
+            >
+              全解除
+            </Button>
+          </Stack>
+          {rows.map((r, i) => (
+            <FormControlLabel
+              key={i}
+              sx={{
+                m: 0,
+                display: "flex",
+                alignItems: "center",
+                overflowWrap: "anywhere",
+              }}
+              control={
+                <Checkbox
+                  checked={!excluded.has(r)}
+                  onChange={() => {
+                    change();
+                    const next = new Set(excluded);
+                    if (!next.delete(r)) next.add(r);
+                    setExcluded(next);
+                  }}
+                />
+              }
+              label={
+                <>
+                  {lineOf(r)}行目　{r.氏名 || r.法人名}
+                  {issues[i].length > 0 && (
+                    <Typography component="span" color="error.main">
+                      {" "}
+                      {issues[i].join("、")}
+                    </Typography>
+                  )}
+                </>
+              }
+            />
+          ))}
+        </Box>
+
+        {selected.some(hasHonorific) && (
+          <Alert severity="warning">
+            氏名・法人名・部署名に敬称が含まれる行があります。敬称を別の列に入力すると、裏面で付与されません。
+          </Alert>
+        )}
+        {alert ||
+          (invalid ? (
+            <Alert severity="error">
+              エラーの行を除外するか、CSVを修正して再読み込みしてください。
+            </Alert>
+          ) : !selected.length ? (
+            <Typography>対象を選んでください。</Typography>
+          ) : output ? (
+            <Preview
+              output={output}
+              rows={selected}
+              selectedRow={previewRow}
+              selectRow={setPreviewRow}
+              view={view}
+              setView={setView}
+              setEdge={(edge) => {
+                change();
+                setSettings({ ...settings, edge });
+              }}
+            />
+          ) : (
+            <Typography role="status">PDFを生成しています…</Typography>
+          ))}
+      </Stack>
     </>
   );
 }

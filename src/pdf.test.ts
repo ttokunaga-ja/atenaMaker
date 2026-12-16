@@ -6,7 +6,6 @@ import { generate } from "./pdf";
 import { defaults, sheetFor } from "./sheet";
 
 const row: Row = {
-  種別: "",
   郵便番号: "0123456",
   住所1: "東京都千代田区丸の内一丁目",
   住所2: "建物101",
@@ -166,21 +165,20 @@ test("never isolates the job title or splits a street number or room number", as
     spy.mockRestore();
   }
 });
-test("rejects mixing front and back in one PDF", async () => {
-  localFonts();
-  await expect(
-    generate([row, { ...row, 種別: "差出人" }], settings),
-  ).rejects.toThrow(/表面|差出人/);
-});
 test("a physically impossible sheet is rejected without scaling", async () => {
   await expect(
-    generate([row], { ...settings, paper: "A5", envelope: "角形2号" }),
+    generate([row], {
+      ...settings,
+      edge: false,
+      paper: "A5",
+      envelope: "角形2号",
+    }),
   ).rejects.toThrow(/用紙/);
 });
 test("front and back use independent sizes and honorifics", async () => {
   localFonts();
   const front = await generate([row], defaults);
-  const back = await generate([{ ...row, 種別: "差出人" }], {
+  const back = await generate([row], {
     ...defaults,
     back: true,
     size: 12,
@@ -190,4 +188,23 @@ test("front and back use independent sizes and honorifics", async () => {
   expect(name(front).size).toBeGreaterThan(name(back).size);
   expect(name(front).lines.join("")).toContain("様");
   expect(name(back).lines.join("")).not.toContain("様");
+});
+test("corner guides stop at occupied slots on last page", async () => {
+  localFonts();
+  const spy = vi.spyOn(PDFPage.prototype, "drawLine");
+  try {
+    await generate(Array(5).fill(row), settings);
+    expect(spy.mock.calls).toHaveLength(6);
+    const last = spy.mock.calls
+      .slice(-2)
+      .map(([line]) =>
+        [line.start.x, line.start.y].map((a) => Math.round((a * 25.4) / 72)),
+      );
+    expect(last).toEqual([
+      [90, 0],
+      [0, 157],
+    ]);
+  } finally {
+    spy.mockRestore();
+  }
 });

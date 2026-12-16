@@ -27,70 +27,77 @@ test("unknown postal code allows manual entry with confirmation for a blank stre
 
   await add.click();
   await dialog.getByRole("button", { name: "登録する" }).click();
-  await expect(page.locator("ol li")).toContainText(
-    "000-0000 東京都千代田区千代田",
-  );
+  await expect(page.locator("ol li")).toContainText("〒000-0000");
+  await expect(page.locator("ol li")).toContainText("東京都千代田区千代田");
 });
 
-test("reimports and edits different recipient and sender types without losing address or organization data", async ({
+test("reimports and edits each address input type without losing address or organization data", async ({
   page,
 }) => {
-  const header = "種別,郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称";
+  const header = "郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称";
   const company =
-    "宛名,100-0001,東京都千代田区千代田1-2-3,見本ビル3F,見本商事,総務部,,,御中";
+    "100-0001,東京都千代田区千代田1-2-3,見本ビル3F,見本商事,総務部,,,御中";
   const contact =
-    "宛名,100-0002,東京都千代田区皇居外苑2-3-4,第二ビル,見本工業,営業部,部長,見本花子,様";
-  const companySender =
-    "差出人,100-0003,東京都千代田区一ツ橋3-4-5,送付ビル,見本企画,管理部,課長,差出太郎,";
-  const personalSender =
-    "差出人,100-0004,東京都千代田区大手町4-5-6,見本荘,,,,差出花子,";
+    "100-0002,東京都千代田区皇居外苑2-3-4,第二ビル,見本工業,営業部,部長,見本花子,様";
+  const anotherContact =
+    "100-0003,東京都千代田区一ツ橋3-4-5,送付ビル,見本企画,管理部,課長,差出太郎,";
+  const individual = "100-0004,東京都千代田区大手町4-5-6,見本荘,,,,差出花子,";
   await page.goto("/csv");
   await page.locator('input[type="file"]').setInputFiles({
     name: "saved.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      [header, company, contact, companySender, personalSender].join("\r\n"),
+      [header, company, contact, anotherContact, individual].join("\r\n"),
     ),
   });
   const rows = page.locator("ol li");
   await expect(rows).toHaveCount(4);
-  const kind = page.getByLabel("入力種別");
+  const kind = page.getByRole("group", { name: "入力種別" });
   const apply = page.getByRole("button", { name: "変更を反映" });
   const address = page.getByLabel("住所1（都道府県から番地まで）");
 
   await rows.nth(0).getByRole("button", { name: "編集" }).click();
-  await expect(kind).toHaveValue("法人");
+  await expect(
+    kind.getByRole("button", { name: "法人", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("役職名")).toHaveCount(0);
   await expect(address).toHaveValue("東京都千代田区千代田1-2-3");
   await page.getByLabel("建物名・部屋番号").fill("見本ビル4F");
   await apply.click();
 
   await rows.nth(1).getByRole("button", { name: "編集" }).click();
-  await expect(kind).toHaveValue("法人担当者");
+  await expect(
+    kind.getByRole("button", { name: "法人担当者", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("役職名")).toHaveValue("部長");
   await apply.click();
 
   await rows.nth(2).getByRole("button", { name: "編集" }).click();
-  await expect(kind).toHaveValue("法人差出人");
+  await expect(
+    kind.getByRole("button", { name: "法人担当者", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(address).toHaveValue("東京都千代田区一ツ橋3-4-5");
-  await expect(page.getByLabel("敬称（任意）")).toHaveCount(0);
+  await expect(page.getByLabel("敬称（任意）")).toHaveValue("");
   await page.getByLabel("部署名").fill("発送部");
   await apply.click();
 
   await rows.nth(3).getByRole("button", { name: "編集" }).click();
-  await expect(kind).toHaveValue("個人差出人");
+  await expect(
+    kind.getByRole("button", { name: "個人", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("氏名")).toHaveValue("差出花子");
   await apply.click();
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "CSVをダウンロード" }).click();
+  await page.getByRole("button", { name: "CSVを保存" }).click();
   expect(await readFile(await (await download).path(), "utf8")).toBe(
     "\ufeff" +
       [
         header,
         company.replace("3F", "4F"),
         contact,
-        companySender.replace("管理部", "発送部"),
-        personalSender,
+        anotherContact.replace("管理部", "発送部"),
+        individual,
       ].join("\r\n"),
   );
 });

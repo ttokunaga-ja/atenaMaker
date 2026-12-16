@@ -21,6 +21,7 @@ export const envelopes = {
 } as const;
 
 export type Settings = {
+  edge: boolean;
   paper: keyof typeof papers;
   envelope: keyof typeof envelopes;
   vertical: boolean;
@@ -31,6 +32,7 @@ export type Settings = {
   size: number;
 };
 export const defaults: Settings = {
+  edge: true,
   paper: "A4",
   envelope: "長形3号",
   vertical: true,
@@ -55,9 +57,18 @@ export function sheetFor(settings: Settings) {
   const top = back
     ? envelopeHeight - labelHeight - (landscape ? 5 : 10)
     : (envelopeHeight - labelHeight) / 2;
-  const columns = Math.floor((paperWidth - 16) / labelWidth);
-  const rows = Math.floor((paperHeight - 16) / labelHeight);
+  const margin = settings.edge ? 0 : 16;
+  const columns = Math.floor((paperWidth - margin) / labelWidth);
+  const rows = Math.floor((paperHeight - margin) / labelHeight);
+  const faces = columns * rows;
+  const order = Array.from({ length: faces }, (_, i) => i);
+  const slots =
+    settings.edge && faces
+      ? [...new Set([0, columns - 1, faces - columns, faces - 1, ...order])]
+      : order;
   return {
+    slots,
+    edge: settings.edge,
     paperWidth,
     paperHeight,
     envelope,
@@ -72,9 +83,39 @@ export function sheetFor(settings: Settings) {
     zipFrame: !landscape && !back && settings.zipFrame,
     columns,
     rows,
-    faces: columns * rows,
+    faces,
     originX: (paperWidth - columns * labelWidth) / 2,
     originY: (paperHeight - rows * labelHeight) / 2,
   };
 }
 export type Sheet = ReturnType<typeof sheetFor>;
+
+// The last column and row absorb the gap before them, leaving two factory edges at each corner.
+export function slotAt(s: Sheet, slot: number) {
+  const index = s.slots[slot];
+  const col = index % s.columns,
+    row = Math.floor(index / s.columns);
+  return {
+    x:
+      s.edge && col > 0 && col === s.columns - 1
+        ? s.paperWidth - s.labelWidth
+        : (s.edge ? 0 : s.originX) + col * s.labelWidth,
+    y:
+      s.edge && row > 0 && row === s.rows - 1
+        ? s.paperHeight - s.labelHeight
+        : (s.edge ? 0 : s.originY) + row * s.labelHeight,
+  };
+}
+
+export function cutPositions(s: Sheet, count: number) {
+  const xs = new Set<number>(),
+    ys = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    const { x, y } = slotAt(s, i);
+    for (const v of [x, x + s.labelWidth])
+      if (v > 0 && v < s.paperWidth) xs.add(v);
+    for (const v of [y, y + s.labelHeight])
+      if (v > 0 && v < s.paperHeight) ys.add(v);
+  }
+  return { x: [...xs].sort((a, b) => a - b), y: [...ys].sort((a, b) => a - b) };
+}
