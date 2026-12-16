@@ -57,3 +57,27 @@ test("accepts files outside the drop zone and rejects non-CSV drops", async ({
   await drop(page.getByRole("banner"), "address.csv");
   await expect(page.locator("canvas")).toBeVisible();
 });
+
+test("workflow illustrations adapt to the available width", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const steps = page.getByRole("list", { name: "ご利用の流れ" });
+  const images = steps.locator("img");
+  await expect(images).toHaveCount(4);
+  await images.evaluateAll((nodes) =>
+    Promise.all(nodes.map((node) => (node as HTMLImageElement).decode())),
+  );
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const boxes = await images.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect()),
+    );
+    expect(new Set(boxes.map((b) => b.y)).size).toBe(width === 1280 ? 1 : 2);
+    expect(
+      boxes.every(
+        (b) => b.width >= width * 0.18 && b.left >= 0 && b.right <= width,
+      ),
+    ).toBe(true);
+  }
+});

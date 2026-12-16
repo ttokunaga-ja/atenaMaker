@@ -15,66 +15,100 @@ import Preview from "./Preview";
 import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import DownloadIcon from "@mui/icons-material/Download";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
-import TableIcon from "@mui/icons-material/TableChartOutlined";
-import PrinterIcon from "@mui/icons-material/PrintOutlined";
-import CutIcon from "@mui/icons-material/ContentCut";
-import EnvelopeIcon from "@mui/icons-material/MailOutline";
-import ArrowIcon from "@mui/icons-material/ArrowForward";
+import inputArt from "./workflow/input.webp";
+import printArt from "./workflow/print.webp";
+import cutArt from "./workflow/cut.webp";
+import pasteArt from "./workflow/paste.webp";
 import { useState, useEffectEvent, useEffect, useRef, useMemo } from "react";
 import { readCsv, errors, hasHonorific, lineOf, type Row } from "./csv";
 import { generate, type Output } from "./pdf";
 import { defaults, papers, envelopes, sheetFor, type Settings } from "./sheet";
 const steps = [
-  ["入力", TableIcon],
-  ["印刷", PrinterIcon],
-  ["切る", CutIcon],
-  ["貼る", EnvelopeIcon],
+  ["入力", inputArt],
+  ["印刷", printArt],
+  ["切る", cutArt],
+  ["貼る", pasteArt],
 ] as const;
 
 function Workflow() {
   return (
-    <Stack
+    <Box
       component="ol"
       aria-label="ご利用の流れ"
-      direction="row"
-      sx={{ p: 0, width: "100%", maxWidth: 680, listStyle: "none" }}
+      sx={{
+        display: "grid",
+        gridTemplateColumns: { xs: "repeat(2,1fr)", md: "repeat(4,1fr)" },
+        rowGap: 3,
+        p: 0,
+        m: 0,
+        width: "100%",
+        listStyle: "none",
+      }}
     >
-      {steps.map(([label, Icon], i) => (
+      {steps.map(([label, art], i) => (
         <Stack
           key={label}
           component="li"
           alignItems="center"
-          sx={{ position: "relative", flex: 1, gap: 1.25 }}
+          sx={{ position: "relative", gap: 1 }}
         >
           <Box
+            component="img"
+            src={art}
+            alt=""
+            draggable={false}
+            width={626}
+            height={626}
+            sx={{ width: "88%", height: "auto" }}
+          />
+          <Typography
             sx={{
-              display: "grid",
-              placeItems: "center",
-              borderRadius: "50%",
-              width: { xs: 52, sm: 84 },
-              aspectRatio: "1",
-              color: "primary.main",
-              bgcolor: "action.hover",
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+              fontWeight: 700,
+              fontSize: "clamp(1rem,1.6vw,1.5rem)",
+              "&::before": {
+                content: '"' + (i + 1) + '"',
+                display: "grid",
+                placeItems: "center",
+                borderRadius: "50%",
+                width: "1.6em",
+                height: "1.6em",
+                fontSize: "0.8em",
+                bgcolor: "primary.main",
+                color: "primary.contrastText",
+              },
             }}
           >
-            <Icon sx={{ fontSize: { xs: 28, sm: 42 } }} />
-          </Box>
-          <Typography fontWeight={600}>{label}</Typography>
-          {i < steps.length - 1 && (
-            <ArrowIcon
+            {label}
+          </Typography>
+          {i < 3 && (
+            <Box
+              component="svg"
+              viewBox="0 0 60 24"
+              aria-hidden="true"
               sx={{
                 position: "absolute",
                 left: "100%",
-                top: { xs: 26, sm: 42 },
+                top: "44%",
                 transform: "translate(-50%,-50%)",
-                color: "text.secondary",
-                fontSize: { xs: 16, sm: 24 },
+                width: "17%",
+                color: "primary.main",
+                display: { xs: i === 1 ? "none" : "block", md: "block" },
               }}
-            />
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+            >
+              <path d="M3 18 Q20 4 52 11" strokeDasharray="2 6" />
+              <path d="M47 3 L56 12 L45 19" strokeLinejoin="round" />
+            </Box>
           )}
         </Stack>
       ))}
-    </Stack>
+    </Box>
   );
 }
 
@@ -245,12 +279,15 @@ export default function Print() {
     return (
       <Stack
         component="section"
-        gap={{ xs: 4, sm: 6 }}
+        gap={{ xs: 3, sm: 5 }}
         alignItems="center"
-        sx={{ maxWidth: 820, mx: "auto", py: "clamp(16px,8vh,96px)" }}
+        sx={{ maxWidth: 1440, mx: "auto", py: "clamp(16px,5vh,72px)" }}
       >
         {pick}
-        <Box component="h1" sx={{ m: 0, width: "100%", fontSize: "inherit" }}>
+        <Box
+          component="h1"
+          sx={{ m: 0, width: "100%", maxWidth: 820, fontSize: "inherit" }}
+        >
           <Button
             fullWidth
             variant="outlined"
@@ -262,7 +299,7 @@ export default function Print() {
               borderStyle: "dashed",
               borderWidth: 2,
               bgcolor: "background.paper",
-              py: "clamp(32px,6vh,72px)",
+              py: "clamp(12px,2vh,32px)",
               "&:hover": {
                 borderStyle: "dashed",
                 borderWidth: 2,
