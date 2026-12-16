@@ -196,3 +196,53 @@ test("waits for composition and preserves the caret during postal edits", async 
     5,
   );
 });
+
+test("centers equal input choices and places CSV actions in the list", async ({
+  page,
+}) => {
+  await page.goto("/csv");
+  const group = page.getByRole("group", { name: "入力種別" });
+  const list = page.locator("main section");
+  await expect(group).toBeVisible();
+  for (const width of [1280, 900, 390, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    const buttons = await group.getByRole("button").evaluateAll((nodes) =>
+      nodes.map((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.width, r.height];
+      }),
+    );
+    expect(buttons).toHaveLength(3);
+    for (const [w, h] of buttons) {
+      expect(Math.abs(w - buttons[0][0])).toBeLessThan(1);
+      expect(h).toBe(buttons[0][1]);
+      expect(h).toBeGreaterThanOrEqual(44);
+    }
+    for (const heading of await page.locator("main h2").all())
+      await expect(heading).toHaveCSS("text-align", "center");
+    const position = await group.evaluate((el) => {
+      const midpoint = (n: Element) => {
+        const rect = n.getBoundingClientRect();
+        return rect.left + rect.width / 2;
+      };
+      return midpoint(el) - midpoint(el.closest("form")!);
+    });
+    expect(Math.abs(position)).toBeLessThan(1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  await expect(list.getByText("CSVを開く")).toBeVisible();
+  await expect(list.getByRole("button", { name: "CSVを保存" })).toBeDisabled();
+  await list
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "bad.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("無効"),
+    });
+  await expect(list.getByRole("alert")).toBeVisible();
+  await list.locator("input[type=file]").setInputFiles("public/sample.csv");
+  await expect(list.getByRole("button", { name: "CSVを保存" })).toBeEnabled();
+  await expect(list.getByRole("alert")).toHaveCount(0);
+});

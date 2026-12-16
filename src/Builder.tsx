@@ -73,6 +73,7 @@ export default function Builder() {
   const [number, setNumber] = useState("");
   const [savedDirty, setSavedDirty] = useState(false);
   const [draftDirty, setDraftDirty] = useState(false);
+  const [importError, setImportError] = useState("");
   const [messages, setMessages] = useState<string[]>([]);
   const [options, setOptions] = useState<Address[]>([]);
   const [lookupStatus, setLookupStatus] = useState("");
@@ -137,6 +138,7 @@ export default function Builder() {
     setNumber("");
     setDraftDirty(false);
     setMessages([]);
+    setImportError("");
   }
 
   function edit(index: number) {
@@ -190,6 +192,7 @@ export default function Builder() {
   }
 
   async function importRows(file: File) {
+    setImportError("");
     const request = ++inputId.current;
     try {
       const imported = await readCsv(file);
@@ -199,11 +202,11 @@ export default function Builder() {
       openRow();
     } catch (error) {
       if (request === inputId.current)
-        setMessages([
+        setImportError(
           error instanceof Error
             ? error.message
             : "CSVを読み込めませんでした。",
-        ]);
+        );
     }
   }
 
@@ -332,86 +335,19 @@ export default function Builder() {
 
   return (
     <>
-      <Stack
-        direction="row"
-        flexWrap="wrap"
-        gap={1.5}
-        mb={2}
-        aria-label="CSV作成"
+      <Typography
+        component="h1"
+        sx={{
+          position: "absolute",
+          width: "1px",
+          height: "1px",
+          overflow: "hidden",
+          clipPath: "inset(50%)",
+        }}
       >
-        <Typography
-          component="h1"
-          sx={{
-            position: "absolute",
-            width: "1px",
-            height: "1px",
-            overflow: "hidden",
-            clipPath: "inset(50%)",
-          }}
-        >
-          CSV作成
-        </Typography>
-        <Button
-          component="label"
-          variant="outlined"
-          startIcon={<UploadFile />}
-          sx={{
-            alignSelf: "flex-start",
-            "&:has(input:focus-visible)": {
-              outline: "2px solid",
-              outlineOffset: 2,
-            },
-          }}
-        >
-          CSVを開く
-          <Box
-            component="input"
-            type="file"
-            accept=".csv,text/csv"
-            sx={{
-              position: "absolute",
-              width: "1px",
-              height: "1px",
-              overflow: "hidden",
-              clipPath: "inset(50%)",
-            }}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (!file) return;
-              const loadFile = () => void importRows(file);
-              if (draftDirty || savedDirty) {
-                confirmAction(
-                  "保存していない変更を破棄しますか？",
-                  "破棄して読み込む",
-                  loadFile,
-                  true,
-                );
-              } else loadFile();
-            }}
-          />
-        </Button>
-        <Button
-          variant="contained"
-          startIcon={<Download />}
-          disabled={!rows.length || invalid.some((issues) => issues.length)}
-          onClick={() => {
-            const download = () => {
-              exportCsv(rows);
-              setSavedDirty(false);
-            };
-            if (draftDirty) {
-              confirmAction(
-                "編集中の内容はCSVに含まれません。一覧をダウンロードしますか？",
-                "ダウンロードする",
-                download,
-              );
-            } else download();
-          }}
-        >
-          CSVを保存
-        </Button>
-      </Stack>
+        CSV作成
+      </Typography>
+
       <Box
         sx={{
           display: "grid",
@@ -432,11 +368,23 @@ export default function Builder() {
           sx={{ p: { xs: 2, sm: 3 }, scrollMarginTop: { xs: 120, md: 88 } }}
         >
           <Stack spacing={2}>
-            <Typography variant="h6" component="h2">
+            <Typography variant="h6" component="h2" align="center">
               {editing === null ? "住所を追加" : `${editing + 1}件目を編集`}
             </Typography>
             <ToggleButtonGroup
               aria-label="入力種別"
+              fullWidth
+              sx={{
+                alignSelf: "center",
+                maxWidth: 480,
+                "& .MuiToggleButton-root": {
+                  flex: "1 1 0",
+                  minWidth: 0,
+                  px: 0.5,
+                  height: 48,
+                  whiteSpace: "nowrap",
+                },
+              }}
               color="primary"
               value={kind}
               exclusive
@@ -605,13 +553,101 @@ export default function Builder() {
         </Paper>
         <Paper
           component="section"
+          aria-labelledby="address-list-title"
           variant="outlined"
           sx={{ p: { xs: 2, sm: 3 } }}
         >
           <Stack spacing={2}>
-            <Typography variant="h6" component="h2">
+            <Typography
+              variant="h6"
+              component="h2"
+              align="center"
+              id="address-list-title"
+            >
               登録一覧（{rows.length}件）
             </Typography>
+            <Box
+              sx={{
+                width: "100%",
+                maxWidth: 480,
+                alignSelf: "center",
+                display: "grid",
+                gridTemplateColumns: "repeat(2,minmax(0,1fr))",
+                gap: 1.5,
+                "& .MuiButton-root": {
+                  height: 48,
+                  px: 1,
+                  whiteSpace: "nowrap",
+                },
+              }}
+            >
+              <Button
+                component="label"
+                variant="outlined"
+                startIcon={<UploadFile />}
+                sx={{
+                  "&:has(input:focus-visible)": {
+                    outline: "2px solid",
+                    outlineOffset: 2,
+                  },
+                }}
+              >
+                CSVを開く
+                <Box
+                  component="input"
+                  type="file"
+                  accept=".csv,text/csv"
+                  sx={{
+                    position: "absolute",
+                    width: "1px",
+                    height: "1px",
+                    overflow: "hidden",
+                    clipPath: "inset(50%)",
+                  }}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (!file) return;
+                    const loadFile = () => void importRows(file);
+                    if (draftDirty || savedDirty) {
+                      confirmAction(
+                        "保存していない変更を破棄しますか？",
+                        "破棄して読み込む",
+                        loadFile,
+                        true,
+                      );
+                    } else loadFile();
+                  }}
+                />
+              </Button>
+              <Button
+                variant="contained"
+                startIcon={<Download />}
+                disabled={
+                  !rows.length || invalid.some((issues) => issues.length)
+                }
+                onClick={() => {
+                  const download = () => {
+                    exportCsv(rows);
+                    setSavedDirty(false);
+                  };
+                  if (draftDirty) {
+                    confirmAction(
+                      "編集中の内容はCSVに含まれません。一覧をダウンロードしますか？",
+                      "ダウンロードする",
+                      download,
+                    );
+                  } else download();
+                }}
+              >
+                CSVを保存
+              </Button>
+            </Box>
+            {importError && (
+              <Alert severity="error" onClose={() => setImportError("")}>
+                {importError}
+              </Alert>
+            )}
             {rows.length > 0 && (
               <Stack
                 component="ol"
