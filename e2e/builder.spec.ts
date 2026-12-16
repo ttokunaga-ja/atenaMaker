@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 test.use({ serviceWorkers: "block" });
 
-test("unknown postal code allows manual entry with confirmation for a blank street number", async ({
+test("manual entry without a street number registers in one click", async ({
   page,
 }) => {
   await page.route("**/postal.json", (route) =>
@@ -16,17 +16,9 @@ test("unknown postal code allows manual entry with confirmation for a blank stre
   await page.getByLabel("都道府県").fill("東京都");
   await page.getByLabel("市区町村").fill("千代田区");
   await page.getByLabel("町域").fill("千代田");
-  const add = page.getByRole("button", { name: "一覧に追加" });
-  const dialog = page.getByRole("dialog");
-
-  await add.click();
-  await expect(dialog).toContainText("番地が空欄です");
-  await dialog.getByRole("button", { name: "キャンセル" }).click();
-  await expect(page.locator("ol li")).toHaveCount(0);
-  await expect(page.getByLabel("町域")).toHaveValue("千代田");
-
-  await add.click();
-  await dialog.getByRole("button", { name: "登録する" }).click();
+  await page.getByRole("button", { name: "一覧に追加" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("ol li")).toHaveCount(1);
   await expect(page.locator("ol li")).toContainText("〒000-0000");
   await expect(page.locator("ol li")).toContainText("東京都千代田区千代田");
 });

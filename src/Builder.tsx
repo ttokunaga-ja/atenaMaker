@@ -231,21 +231,12 @@ export default function Builder() {
     if (person && !row.氏名) problems.push("氏名を入力してください。");
     setMessages(problems);
     if (problems.length) return;
-    const commitRow = () => {
-      updateRows(
-        editing === null
-          ? [...rows, row]
-          : rows.map((item, index) => (index === editing ? row : item)),
-      );
-      openRow();
-    };
-    if (!wholeAddress && !number.trim())
-      confirmAction(
-        "番地が空欄です。この住所を登録しますか？",
-        "登録する",
-        commitRow,
-      );
-    else commitRow();
+    updateRows(
+      editing === null
+        ? [...rows, row]
+        : rows.map((item, index) => (index === editing ? row : item)),
+    );
+    openRow();
   }
 
   function move(index: number, offset: number) {
