@@ -137,6 +137,12 @@ test("normalizes pasted address fields and preserves Japanese text on save and e
     /住所を入力しました|必要に応じて|表面・宛名のPDFで使用|日本郵便|フォームから追加するか/,
   );
   await expect(page.locator("form").getByRole("status")).toHaveCount(0);
+  await page.getByLabel("町域").fill("修正町");
+  await zip.press("8");
+  await zip.press("a");
+  await expect(zip).toHaveValue("0123456");
+  await expect(page.getByLabel("町域")).toHaveValue("修正町");
+  await page.getByLabel("町域").fill("第２町");
   await page.getByLabel("番地").fill("１－２ー３");
   await expect(page.getByLabel("番地")).toHaveValue("1-2-3");
   await page.getByLabel("建物名").fill("コーポＡ棟１０１号室");
@@ -157,7 +163,7 @@ test("normalizes pasted address fields and preserves Japanese text on save and e
   );
 });
 
-test("only the postal field takes IME digit keys directly", async ({
+test("postal IME keydown and committed text insert only once", async ({
   page,
 }) => {
   await page.goto("/csv");
@@ -169,17 +175,38 @@ test("only the postal field takes IME digit keys directly", async ({
   const key = { code: "Digit0", key: "Process", cancelable: true };
   await zip.focus();
   await zip.dispatchEvent("keydown", key);
+  await page.keyboard.insertText("０");
   await expect(zip).toHaveValue("0");
   await zip.dispatchEvent("keydown", {
     code: "Digit1",
     key: "１",
     cancelable: true,
   });
+  await page.keyboard.insertText("１");
   await expect(zip).toHaveValue("01");
   const street = page.getByLabel("番地");
   await street.focus();
   await street.dispatchEvent("keydown", key);
   await expect(street).toHaveValue("");
+});
+
+test("postal input filters non-digits and protects existing digits at the limit", async ({
+  page,
+}) => {
+  await page.goto("/csv");
+  const zip = page.getByLabel("郵便番号");
+  await zip.focus();
+  await page.keyboard.insertText("〒０a１Ａあ２－３#４５６７");
+  await expect(zip).toHaveValue("0123456");
+  await zip.press("8");
+  await expect(zip).toHaveValue("0123456");
+  await zip.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2));
+  await page.keyboard.insertText("9");
+  await expect(zip).toHaveValue("0123456");
+  await zip.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 4));
+  await page.keyboard.insertText("a９８７");
+  await expect(zip).toHaveValue("0198456");
+  await expect(zip).toHaveAttribute("type", "text");
 });
 
 test("postal IME updates do not duplicate digits", async ({ page }, info) => {
@@ -188,6 +215,12 @@ test("postal IME updates do not duplicate digits", async ({ page }, info) => {
   const zip = page.getByLabel("郵便番号");
   await zip.focus();
   const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Process",
+    code: "Digit0",
+    windowsVirtualKeyCode: 229,
+  });
   for (const text of ["０", "０１", "０１２", "０１２３４５６"]) {
     await session.send("Input.imeSetComposition", {
       text,

@@ -47,11 +47,26 @@ function kindOf(row: Row): Kind {
   return row.氏名 ? "法人担当者" : "法人";
 }
 
-function cleanInput(input: HTMLInputElement, normalize: (s: string) => string) {
-  const raw = input.value,
-    value = normalize(raw);
+function cleanPostal(input: HTMLInputElement) {
+  const digits = (text: string) => normalizeZip(text).replace(/\D/g, "");
+  const raw = input.value;
+  const caret = input.selectionStart ?? raw.length;
+  // Keep the digits after the caret when inserting into a full postal code.
+  const suffix = digits(raw.slice(caret)).slice(0, 7);
+  const prefix = digits(raw.slice(0, caret)).slice(0, 7 - suffix.length);
+  const value = prefix + suffix;
   if (raw !== value) {
-    const caret = normalize(
+    input.value = value;
+    input.setSelectionRange(prefix.length, prefix.length);
+  }
+  return value;
+}
+
+function cleanInput(input: HTMLInputElement) {
+  const raw = input.value,
+    value = normalizeAddress(raw);
+  if (raw !== value) {
+    const caret = normalizeAddress(
       raw.slice(0, input.selectionStart ?? raw.length),
     ).length;
     input.value = value;
@@ -85,6 +100,7 @@ export default function Builder() {
     destructive: boolean;
   } | null>(null);
   const searchId = useRef(0);
+  const confirmedZip = useRef("");
   const inputId = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -128,6 +144,7 @@ export default function Builder() {
   function openRow(row: Row = empty(), index: number | null = null) {
     clearSearch();
     setEditing(index);
+    confirmedZip.current = row.郵便番号;
     setDraft({
       ...row,
       住所1: normalizeAddress(row.住所1),
@@ -260,50 +277,19 @@ export default function Builder() {
 
   const composing = useRef(false);
   function updatePostal(value: string, confirmed: boolean) {
-    setDraft((current) => ({ ...current, 郵便番号: value }));
+    if (value !== draft.郵便番号)
+      setDraft((current) => ({ ...current, 郵便番号: value }));
+    if (confirmed && value === confirmedZip.current) return;
+    if (confirmed) confirmedZip.current = value;
     setDraftDirty(true);
     inputId.current++;
     clearSearch();
     if (confirmed && /^\d{7}$/.test(value)) void lookup(value);
   }
 
-  function postalKey(event: React.KeyboardEvent) {
-    if (
-      !event.cancelable ||
-      event.defaultPrevented ||
-      composing.current ||
-      event.nativeEvent.isComposing ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey ||
-      event.shiftKey
-    )
-      return;
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement)) return;
-    // Leave ordinary typing to the browser. Never replace an active IME range.
-    const digit =
-      event.key === "Process" ||
-      event.key === "Unidentified" ||
-      event.nativeEvent.keyCode === 229
-        ? /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1]
-        : /^[０-９]$/.test(event.key)
-          ? normalizeZip(event.key)
-          : undefined;
-    if (!digit) return;
-    event.preventDefault();
-    input.setRangeText(
-      digit,
-      input.selectionStart ?? input.value.length,
-      input.selectionEnd ?? input.value.length,
-      "end",
-    );
-    updatePostal(input.value, true);
-  }
-
   function addressInput(
     update: (value: string, confirmed: boolean) => void,
-    normalize = normalizeAddress,
+    clean = cleanInput,
   ) {
     return {
       onCompositionStart: () => {
@@ -311,14 +297,14 @@ export default function Builder() {
       },
       onCompositionEnd: (event: React.CompositionEvent<HTMLElement>) => {
         composing.current = false;
-        update(cleanInput(event.target as HTMLInputElement, normalize), true);
+        update(clean(event.target as HTMLInputElement), true);
       },
       onChange: (
         event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
       ) => {
         const input = event.target as HTMLInputElement;
         update(
-          composing.current ? input.value : cleanInput(input, normalize),
+          composing.current ? input.value : clean(input),
           !composing.current,
         );
       },
@@ -439,10 +425,11 @@ export default function Builder() {
                 label="郵便番号"
                 required
                 fullWidth
-                type="tel"
+                type="text"
                 slotProps={{
                   htmlInput: {
                     inputMode: "numeric",
+                    pattern: "[0-9]{7}",
                     autoComplete: "off",
                     autoCorrect: "off",
                     autoCapitalize: "none",
@@ -451,8 +438,7 @@ export default function Builder() {
                 }}
                 value={draft.郵便番号}
                 placeholder="1000001"
-                onKeyDown={postalKey}
-                {...addressInput(updatePostal, normalizeZip)}
+                {...addressInput(updatePostal, cleanPostal)}
               />
               <Button
                 variant="outlined"
