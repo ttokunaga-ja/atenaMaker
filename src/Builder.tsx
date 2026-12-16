@@ -30,6 +30,7 @@ import {
   MenuItem,
   Typography,
 } from "@mui/material";
+import DragIndicator from "@mui/icons-material/DragIndicator";
 import Add from "@mui/icons-material/Add";
 import Edit from "@mui/icons-material/Edit";
 import MoreVert from "@mui/icons-material/MoreVert";
@@ -249,10 +250,10 @@ export default function Builder() {
 
   function move(index: number, offset: number) {
     const other = index + offset;
+    if (!offset || other < 0 || other >= rows.length) return;
     const updated = [...rows];
-    [updated[index], updated[other]] = [updated[other], updated[index]];
-    if (editing === index) setEditing(other);
-    else if (editing === other) setEditing(index);
+    updated.splice(other, 0, ...updated.splice(index, 1));
+    if (editing !== null) setEditing(updated.indexOf(rows[editing]));
     updateRows(updated);
   }
 
@@ -643,6 +644,22 @@ export default function Builder() {
                 CSVを保存
               </Button>
             </Box>
+            {!rows.length && (
+              <Button
+                variant="outlined"
+                startIcon={<Add />}
+                onClick={() => {
+                  formRef.current?.scrollIntoView({ block: "start" });
+                  formRef.current
+                    ?.querySelector<HTMLInputElement>(
+                      'input[inputmode="numeric"]',
+                    )
+                    ?.focus({ preventScroll: true });
+                }}
+              >
+                住所を追加
+              </Button>
+            )}
             {importError && (
               <Alert severity="error" onClose={() => setImportError("")}>
                 {importError}
@@ -662,10 +679,14 @@ export default function Builder() {
                     sx={{
                       position: "relative",
                       p: 2,
+                      pl: rows.length > 1 ? 5.5 : 2,
                       pr: 13,
                       overflowWrap: "anywhere",
                     }}
                   >
+                    {rows.length > 1 && (
+                      <SortHandle index={index} move={move} />
+                    )}
                     <Box
                       sx={{
                         display: "grid",
@@ -738,27 +759,28 @@ export default function Builder() {
                 ))}
               </Stack>
             )}
-            <Stack direction="row" flexWrap="wrap" gap={1}>
-              <Button
-                color="error"
-                disabled={!rows.length && !draftDirty}
-                onClick={() => {
-                  confirmAction(
-                    "一覧と入力中の内容をすべて消去しますか？",
-                    "消去する",
-                    () => {
-                      inputId.current++;
-                      setRows([]);
-                      setSavedDirty(false);
-                      openRow();
-                    },
-                    true,
-                  );
-                }}
-              >
-                全消去
-              </Button>
-            </Stack>
+            {(rows.length > 0 || draftDirty) && (
+              <Stack direction="row" flexWrap="wrap" gap={1}>
+                <Button
+                  color="error"
+                  onClick={() => {
+                    confirmAction(
+                      "一覧と入力中の内容をすべて消去しますか？",
+                      "消去する",
+                      () => {
+                        inputId.current++;
+                        setRows([]);
+                        setSavedDirty(false);
+                        openRow();
+                      },
+                      true,
+                    );
+                  }}
+                >
+                  全消去
+                </Button>
+              </Stack>
+            )}
           </Stack>
         </Paper>
       </Box>
@@ -838,5 +860,118 @@ export default function Builder() {
         </DialogActions>
       </Dialog>
     </>
+  );
+}
+
+function SortHandle({
+  index,
+  move,
+}: {
+  index: number;
+  move: (index: number, offset: number) => void;
+}) {
+  const drag = useRef<{
+    y: number;
+    paint: (y: number) => void;
+    finish: (apply: boolean) => void;
+  } | null>(null);
+  useEffect(() => () => drag.current?.finish(false), []);
+  return (
+    <IconButton
+      aria-label={`${index + 1}件目を並べ替え`}
+      aria-keyshortcuts="ArrowUp ArrowDown"
+      sx={{
+        position: "absolute",
+        left: 0,
+        top: 6,
+        width: 44,
+        height: 44,
+        cursor: "grab",
+        touchAction: "none",
+        userSelect: "none",
+        "&:active": { cursor: "grabbing" },
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") drag.current?.finish(false);
+        if (drag.current || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+        e.preventDefault();
+        const offset = e.key === "ArrowUp" ? -1 : 1;
+        const next = e.currentTarget.closest("ol")?.children[index + offset];
+        if (next) {
+          move(index, offset);
+          next.querySelector("button")?.focus();
+        }
+      }}
+      onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0 || drag.current) return;
+        const handle = e.currentTarget;
+        const list = handle.closest("ol")!;
+        const cards = Array.from(list.children) as HTMLElement[];
+        const source = cards[index];
+        const start = e.clientY + window.scrollY;
+        const bounds = cards.map((card) => card.getBoundingClientRect());
+        const initialScroll = window.scrollY;
+        const min = bounds[0].top - bounds[index].top;
+        const max = bounds[bounds.length - 1].bottom - bounds[index].bottom;
+        let target = index;
+        let frame = 0;
+        function paint(y: number) {
+          const delta = Math.max(
+            min,
+            Math.min(max, y + window.scrollY - start),
+          );
+          const position = y + window.scrollY - initialScroll;
+          cards[target].style.boxShadow = "";
+          target = index;
+          bounds.forEach((rect, i) => {
+            if (i < index && position < rect.bottom)
+              target = Math.min(target, i);
+            if (i > index && position > rect.top) target = i;
+          });
+          if (target !== index)
+            cards[target].style.boxShadow =
+              `0 ${target > index ? 4 : -4}px 0 ${getComputedStyle(handle).color}`;
+          source.style.transform = `translateY(${delta}px)`;
+        }
+        function scroll() {
+          if (!drag.current) return;
+          const y = drag.current.y;
+          const speed = y < 80 ? -10 : y > window.innerHeight - 60 ? 10 : 0;
+          if (speed) {
+            window.scrollBy(0, speed);
+            paint(y);
+          }
+          frame = requestAnimationFrame(scroll);
+        }
+        handle.setPointerCapture(e.pointerId);
+        source.style.zIndex = "1";
+        source.style.opacity = "0.7";
+        drag.current = {
+          paint,
+          y: e.clientY,
+          finish(apply) {
+            cancelAnimationFrame(frame);
+            cards[target].style.boxShadow = "";
+            source.style.transform = "";
+            source.style.zIndex = "";
+            source.style.opacity = "";
+            drag.current = null;
+            if (apply) move(index, target - index);
+          },
+        };
+        frame = requestAnimationFrame(scroll);
+      }}
+      onPointerMove={(e) => {
+        if (drag.current && e.isPrimary) {
+          drag.current.y = e.clientY;
+          drag.current.paint(e.clientY);
+        }
+      }}
+      onPointerUp={() => drag.current?.finish(true)}
+      onLostPointerCapture={() => drag.current?.finish(false)}
+      onPointerCancel={() => drag.current?.finish(false)}
+    >
+      <DragIndicator />
+    </IconButton>
   );
 }

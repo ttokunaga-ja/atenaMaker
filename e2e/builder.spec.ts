@@ -234,15 +234,42 @@ test("centers equal input choices and places CSV actions in the list", async ({
   }
   await expect(list.getByText("CSVを開く")).toBeVisible();
   await expect(list.getByRole("button", { name: "CSVを保存" })).toBeDisabled();
-  await list
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "bad.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from("無効"),
-    });
+  await list.locator("input[type=file]").setInputFiles({
+    name: "bad.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("無効"),
+  });
   await expect(list.getByRole("alert")).toBeVisible();
   await list.locator("input[type=file]").setInputFiles("public/sample.csv");
   await expect(list.getByRole("button", { name: "CSVを保存" })).toBeEnabled();
   await expect(list.getByRole("alert")).toHaveCount(0);
+});
+
+test("list entry and drag ordering preserve the edited address", async ({
+  page,
+}) => {
+  await page.goto("/csv");
+  await page.getByRole("button", { name: "住所を追加" }).click();
+  await expect(page.getByLabel("郵便番号")).toBeFocused();
+  await page.locator("input[type=file]").setInputFiles("public/sample.csv");
+  const items = page.locator("ol li");
+  await items.last().getByLabel("編集").click();
+  await page.getByLabel("氏名").fill("変更 花子");
+  await page
+    .locator("ol")
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const handles = page.getByRole("button", { name: /件目を並べ替え/ });
+  await handles.first().dragTo(handles.last());
+  await expect(items.last()).toContainText("山田 太郎");
+  await expect(
+    page.getByRole("heading", { name: "2件目を編集" }),
+  ).toBeVisible();
+  await page.getByText("変更を反映").click();
+  await expect(items.nth(1)).toContainText("変更 花子");
+  await handles.last().press("ArrowUp");
+  await expect(items.nth(1)).toContainText("山田 太郎");
+  const download = page.waitForEvent("download");
+  await page.getByText("CSVを保存").click();
+  const csv = await readFile(await (await download).path(), "utf8");
+  expect(csv.split(/\r?\n/)[2]).toContain("山田 太郎");
 });
