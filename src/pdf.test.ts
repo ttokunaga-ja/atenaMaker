@@ -33,14 +33,14 @@ function localFonts() {
   });
 }
 
-test("embeds Japanese text on 25 A4 pages for 100 long 3 front labels", async () => {
+test("embeds Japanese text on 100 A4 pages for 100 long 3 front labels", async () => {
   localFonts();
   const { bytes } = await generate(
     Array.from({ length: 100 }, () => row),
     settings,
   );
   const pdf = await PDFDocument.load(bytes);
-  expect(pdf.getPageCount()).toBe(25);
+  expect(pdf.getPageCount()).toBe(100);
   expect(pdf.getPage(0).getWidth()).toBeCloseTo((210 * 72) / 25.4);
   expect(pdf.getPage(0).getHeight()).toBeCloseTo((297 * 72) / 25.4);
   expect(new TextDecoder().decode(bytes)).toContain("/FontFile");
@@ -74,11 +74,12 @@ test.each([
   const { bytes } = await generate(Array(9).fill(row), {
     ...settings,
     paper,
+    envelope: "長形4号",
     vertical: true,
   });
   const pages = (await PDFDocument.load(bytes)).getPages();
   expect(pages).toHaveLength(
-    Math.ceil(9 / sheetFor({ ...settings, paper }).faces),
+    Math.ceil(9 / sheetFor({ ...settings, paper, envelope: "長形4号" }).faces),
   );
   for (const page of pages) {
     expect((page.getWidth() * 25.4) / 72).toBeCloseTo(w);
@@ -122,7 +123,7 @@ test("keeps a short department and its honorific together on A5", async () => {
           氏名: "",
         },
       ],
-      { ...settings, paper: "A5", vertical: true },
+      { ...settings, paper: "A5", envelope: "長形4号", vertical: true },
     );
     const xs = spy.mock.calls
       .filter(([c]) => "営業部御中".includes(c))
@@ -173,7 +174,7 @@ test("a physically impossible sheet is rejected without scaling", async () => {
       paper: "A5",
       envelope: "角形2号",
     }),
-  ).rejects.toThrow(/用紙/);
+  ).rejects.toThrow(/用紙をA3に変更/);
 });
 test("front and back use independent sizes and honorifics", async () => {
   localFonts();
@@ -193,8 +194,12 @@ test("corner guides stop at occupied slots on last page", async () => {
   localFonts();
   const spy = vi.spyOn(PDFPage.prototype, "drawLine");
   try {
-    await generate(Array(5).fill(row), settings);
-    expect(spy.mock.calls).toHaveLength(6);
+    await generate(Array(7).fill(row), {
+      ...settings,
+      paper: "A3",
+      envelope: "長形4号",
+    });
+    expect(spy.mock.calls).toHaveLength(7);
     const last = spy.mock.calls
       .slice(-2)
       .map(([line]) =>
@@ -202,7 +207,7 @@ test("corner guides stop at occupied slots on last page", async () => {
       );
     expect(last).toEqual([
       [90, 0],
-      [0, 157],
+      [0, 215],
     ]);
   } finally {
     spy.mockRestore();

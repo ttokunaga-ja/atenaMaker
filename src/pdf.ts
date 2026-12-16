@@ -2,6 +2,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PrintScaling, rgb, type PDFPage } from "pdf-lib";
 import { lineOf, type Row } from "./csv";
 import {
+  papers,
   sheetFor,
   slotAt,
   cutPositions,
@@ -53,10 +54,14 @@ export async function generate(
   if (!Number.isFinite(settings.size) || settings.size <= 0)
     throw Error("文字サイズが不正です。");
   const sheet = sheetFor(settings);
-  if (!sheet.faces)
-    throw Error(
-      `${settings.paper}では${sheet.envelope}のラベル（${sheet.labelWidth} × ${sheet.labelHeight} mm）が印刷領域に収まりません。用紙をA4、JIS B5またはA3に変更してください。`,
+  if (!sheet.faces) {
+    const options = (Object.keys(papers) as Settings["paper"][]).filter(
+      (paper) => sheetFor({ ...settings, paper }).faces > 0,
     );
+    throw Error(
+      `${settings.paper}では${sheet.envelope}のラベル（${sheet.labelWidth} × ${sheet.labelHeight} mm）が印刷領域に収まりません。用紙を${options.join("・")}に変更してください。`,
+    );
+  }
   const response = await fetch(fonts[settings.font]);
   if (!response.ok) throw Error("日本語フォントを読み込めませんでした。");
   const pdf = await PDFDocument.create();
@@ -78,8 +83,8 @@ export async function generate(
       layout = typeset(
         row,
         font,
-        (sheet.labelWidth - 2 * pad) * pt,
-        (sheet.labelHeight - 2 * pad) * pt,
+        (sheet.contentWidth - 2 * pad) * pt,
+        (sheet.contentHeight - 2 * pad) * pt,
         settings.vertical,
         settings.size,
         settings.back,
@@ -111,7 +116,15 @@ export async function generate(
         guides(page, sheet, Math.min(sheet.faces, rows.length - index));
     }
     const { x, y } = slotAt(sheet, slot);
-    layout.draw(page!, (x + pad) * pt, (sheet.paperHeight - y - pad) * pt);
+    layout.draw(
+      page!,
+      (x + (sheet.labelWidth - sheet.contentWidth) / 2 + pad) * pt,
+      (sheet.paperHeight -
+        y -
+        (sheet.labelHeight - sheet.contentHeight) / 2 -
+        pad) *
+        pt,
+    );
     labels.push(layout.metrics);
   }
   return { bytes: await pdf.save({ useObjectStreams: false }), sheet, labels };

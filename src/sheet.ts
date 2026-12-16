@@ -5,7 +5,7 @@ export const papers = {
   B5: [182, 257],
 } as const;
 
-// Dimensions are in mm, measured with the envelope facing the reader.
+// Dimensions are in mm, envelope, centered front content area, back label.
 export const envelopes = {
   長形3号: [120, 235, 90, 140, 45, 90],
   長形4号: [90, 205, 70, 120, 35, 75],
@@ -26,7 +26,6 @@ export type Settings = {
   envelope: keyof typeof envelopes;
   vertical: boolean;
   back: boolean;
-  zipFrame: boolean;
   lines: boolean;
   font: "sans" | "serif";
   size: number;
@@ -37,7 +36,6 @@ export const defaults: Settings = {
   envelope: "長形3号",
   vertical: true,
   back: false,
-  zipFrame: true,
   lines: true,
   font: "sans",
   size: 20,
@@ -47,16 +45,10 @@ export function sheetFor(settings: Settings) {
   const [paperWidth, paperHeight] = papers[paper];
   const [envelopeWidth, envelopeHeight, fw, fh, bw, bh] = envelopes[envelope];
   const landscape = envelopeWidth > envelopeHeight;
-  const labelWidth = back ? bw : fw;
-  const labelHeight = back ? bh : fh;
-  const left = back
-    ? landscape
-      ? envelopeWidth - labelWidth - 8
-      : 8
-    : (envelopeWidth - labelWidth) / 2;
-  const top = back
-    ? envelopeHeight - labelHeight - (landscape ? 5 : 10)
-    : (envelopeHeight - labelHeight) / 2;
+  const labelWidth = back ? bw : envelopeWidth;
+  const labelHeight = back ? bh : envelopeHeight;
+  const left = back ? 8 : 0;
+  const top = back ? envelopeHeight - bh - (landscape ? 5 : 10) : 0;
   const margin = settings.edge ? 0 : 16;
   const columns = Math.floor((paperWidth - margin) / labelWidth);
   const rows = Math.floor((paperHeight - margin) / labelHeight);
@@ -74,13 +66,14 @@ export function sheetFor(settings: Settings) {
     envelope,
     envelopeWidth,
     envelopeHeight,
+    contentWidth: back ? bw : fw,
+    contentHeight: back ? bh : fh,
     labelWidth,
     labelHeight,
     back,
     vertical,
     left,
     top,
-    zipFrame: !landscape && !back && settings.zipFrame,
     columns,
     rows,
     faces,

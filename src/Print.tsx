@@ -462,23 +462,6 @@ export default function Print() {
             gap: 2,
           }}
         >
-          {!settings.back && sheet.envelopeWidth < sheet.envelopeHeight && (
-            <FormControlLabel
-              label="既存の郵便番号枠をガイド表示"
-              control={
-                <Checkbox
-                  checked={settings.zipFrame}
-                  onChange={() => {
-                    change();
-                    setSettings({
-                      ...settings,
-                      zipFrame: !settings.zipFrame,
-                    });
-                  }}
-                />
-              }
-            />
-          )}
           <Stack spacing={0.5}>
             <Typography id="print-direction-label" variant="body2">
               文字方向

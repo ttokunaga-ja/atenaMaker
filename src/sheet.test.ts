@@ -16,18 +16,30 @@ test("same physical labels on every printable sheet and within each envelope", (
         const s = sheetFor({ ...defaults, envelope, back, paper, edge: false });
         expect(s.labelWidth).toBe(original.labelWidth);
         expect(s.labelHeight).toBe(original.labelHeight);
-        expect(
-          Math.min(
-            s.left,
-            s.top,
-            s.envelopeWidth - s.left - s.labelWidth,
-            s.envelopeHeight - s.top - s.labelHeight,
-          ),
-        ).toBeGreaterThanOrEqual(5);
-        if (!back) expect(s.top >= 30 || s.left >= 27).toBe(true);
+        if (back) {
+          expect(s.left).toBe(8);
+          expect(s.envelopeHeight - s.top - s.labelHeight).toBe(
+            s.envelopeWidth > s.envelopeHeight ? 5 : 10,
+          );
+          expect(s.top).toBeGreaterThan(0);
+          expect(s.left + s.labelWidth).toBeLessThan(s.envelopeWidth);
+        } else {
+          expect([s.left, s.top, s.labelWidth, s.labelHeight]).toEqual([
+            0,
+            0,
+            s.envelopeWidth,
+            s.envelopeHeight,
+          ]);
+          expect(
+            (s.labelHeight - s.contentHeight) / 2 >= 30 ||
+              (s.labelWidth - s.contentWidth) / 2 >= 27,
+          ).toBe(true);
+        }
         if (!s.faces) {
-          expect(paper).toBe("A5");
-          expect(envelope).toBe("角形2号");
+          expect(
+            s.labelWidth + 16 > s.paperWidth ||
+              s.labelHeight + 16 > s.paperHeight,
+          ).toBe(true);
           continue;
         }
         expect(s.originX).toBeGreaterThanOrEqual(8);
@@ -44,22 +56,23 @@ test("same physical labels on every printable sheet and within each envelope", (
 });
 test("long 3 front and back have different capacities", () => {
   expect(sheetFor(defaults)).toMatchObject({
-    labelWidth: 90,
-    labelHeight: 140,
-    faces: 4,
+    labelWidth: 120,
+    labelHeight: 235,
+    faces: 1,
   });
-  expect(sheetFor({ ...defaults, paper: "A3" }).faces).toBe(9);
+  expect(sheetFor({ ...defaults, paper: "A3" }).faces).toBe(2);
   expect(sheetFor({ ...defaults, back: true }).faces).toBe(12);
 });
 test("A4 uses paper corners and cuts only occupied boundaries", () => {
-  const s = sheetFor(defaults);
+  expect(cutPositions(sheetFor(defaults), 1)).toEqual({ x: [120], y: [235] });
+  const s = sheetFor({ ...defaults, paper: "A3", envelope: "長形4号" });
   expect([0, 1, 2, 3].map((i) => slotAt(s, i))).toEqual([
     { x: 0, y: 0 },
-    { x: 120, y: 0 },
-    { x: 0, y: 157 },
-    { x: 120, y: 157 },
+    { x: 207, y: 0 },
+    { x: 0, y: 215 },
+    { x: 207, y: 215 },
   ]);
-  expect(cutPositions(s, 4)).toEqual({ x: [90, 120], y: [140, 157] });
+  expect(cutPositions(s, 4)).toEqual({ x: [90, 207], y: [205, 215] });
   expect(
     [1, 2, 3, 4].map((n) => {
       const { x, y } = cutPositions(s, n);
@@ -67,8 +80,8 @@ test("A4 uses paper corners and cuts only occupied boundaries", () => {
     }),
   ).toEqual([2, 3, 4, 4]);
   expect(
-    sheetFor({ ...defaults, paper: "A5", envelope: "角形2号" }).faces,
-  ).toBe(1);
+    sheetFor({ ...defaults, paper: "A4", envelope: "角形2号" }).faces,
+  ).toBe(0);
 });
 test("all layouts stay on paper without overlap or cutting through labels", () => {
   for (const envelope of Object.keys(envelopes) as (keyof typeof envelopes)[])

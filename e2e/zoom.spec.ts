@@ -77,7 +77,7 @@ test("fit, dimension-dependent zoom limits and internal scrolling", async ({
       const envelope = name === "封筒プレビュー";
       const base = await width();
       if (w === 1280) {
-        expect(base).toBeGreaterThan(envelope ? 180 : 355);
+        expect(base).toBeGreaterThan(envelope ? 240 : 355);
         const bottom = await canvas.evaluate(
           (el) => el.parentElement!.getBoundingClientRect().bottom + scrollY,
         );
@@ -85,7 +85,7 @@ test("fit, dimension-dependent zoom limits and internal scrolling", async ({
       }
       const minimum = Math.min(
         100,
-        Math.max(50, Math.ceil(((envelope ? 180 : 320) / base) * 4) * 25),
+        Math.max(50, Math.ceil(((envelope ? 240 : 320) / base) * 4) * 25),
       );
       for (let z = 100; z > minimum; z -= 25) await dec.click();
       await expect(dec).toBeDisabled();

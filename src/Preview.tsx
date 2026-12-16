@@ -367,42 +367,18 @@ export default function Preview({
                         }}
                       />
                     ) : (
-                      <>
-                        <Box
-                          sx={{
-                            position: "absolute",
-                            top: position(5, sheet.envelopeHeight),
-                            ...stampPosition,
-                            width: position(22, sheet.envelopeWidth),
-                            height: position(25, sheet.envelopeHeight),
-                            border: "1px dashed #b6bfc4",
-                          }}
-                        />
-                        {!landscape && sheet.zipFrame && (
-                          <Stack
-                            direction="row"
-                            sx={{
-                              position: "absolute",
-                              top: position(10, sheet.envelopeHeight),
-                              right: stampInset,
-                              gap: "3%",
-                              width: position(46, sheet.envelopeWidth),
-                              height: position(8, sheet.envelopeHeight),
-                            }}
-                          >
-                            {Array.from({ length: 7 }, (_, i) => (
-                              <Box
-                                key={i}
-                                sx={{
-                                  flex: 1,
-                                  border: "1px solid #c6877f",
-                                  ...(i === 3 && { ml: "4%" }),
-                                }}
-                              />
-                            ))}
-                          </Stack>
-                        )}
-                      </>
+                      <Box
+                        sx={{
+                          position: "absolute",
+                          top: position(5, sheet.envelopeHeight),
+                          ...stampPosition,
+                          zIndex: 1,
+                          pointerEvents: "none",
+                          width: position(22, sheet.envelopeWidth),
+                          height: position(25, sheet.envelopeHeight),
+                          border: "1px dashed #b6bfc4",
+                        }}
+                      />
                     )}
                   </Box>
                 )}
@@ -527,8 +503,9 @@ export default function Preview({
               {sheet.vertical ? "縦書き" : "横書き"}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              ラベル {sheet.labelWidth} × {sheet.labelHeight} mm（封筒の左から{" "}
-              {format(sheet.left)} mm、上から {format(sheet.top)} mm）
+              {sheet.back
+                ? `ラベル ${sheet.labelWidth} × ${sheet.labelHeight} mm（左から ${format(sheet.left)} mm、下から ${format(sheet.envelopeHeight - sheet.top - sheet.labelHeight)} mm）`
+                : "表面全体に貼付"}
             </Typography>
             <Typography variant="body2" color="text.secondary">
               用紙 {sheet.paperWidth} × {sheet.paperHeight} mm・{sheet.faces}{" "}
