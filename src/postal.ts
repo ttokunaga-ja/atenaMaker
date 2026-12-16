@@ -27,3 +27,35 @@ export function loadPostalDictionary(): Promise<PostalDictionary> {
 
   return dictionaryRequest;
 }
+
+const postalCodes = new WeakMap<PostalDictionary, string[]>();
+
+export function suggestPostalCodes(
+  dictionary: PostalDictionary,
+  prefix: string,
+) {
+  if (!/^\d{1,6}$/.test(prefix)) return [];
+  let codes = postalCodes.get(dictionary);
+  if (!codes) {
+    codes = Object.keys(dictionary.addresses).sort();
+    postalCodes.set(dictionary, codes);
+  }
+  // Find the first possible match without scanning the national dictionary on each keystroke.
+  let start = 0,
+    end = codes.length;
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2);
+    if (codes[mid] < prefix) start = mid + 1;
+    else end = mid;
+  }
+  return codes
+    .slice(start, start + 5)
+    .filter((code) => code.startsWith(prefix))
+    .map((code) => {
+      const addresses = dictionary.addresses[code];
+      return {
+        code,
+        address: addresses[0].join("") + (addresses.length > 1 ? " ほか" : ""),
+      };
+    });
+}

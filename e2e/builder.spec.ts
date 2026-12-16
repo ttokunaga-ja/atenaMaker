@@ -11,7 +11,7 @@ test("manual entry without a street number registers in one click", async ({
   );
   await page.goto("/csv");
   await page.getByLabel("氏名").fill("見本花子");
-  await page.getByLabel("郵便番号").fill("0000000");
+  await page.getByRole("combobox", { name: "郵便番号" }).fill("0000000");
   await expect(page.getByText(/該当する住所がありません/)).toBeVisible();
   await page.getByLabel("都道府県").fill("東京都");
   await page.getByLabel("市区町村").fill("千代田区");
@@ -109,7 +109,7 @@ test("postal dictionary failure offers a retry that fills the address", async ({
   );
   await page.route("**/postal.json", (route) => route.abort(), { times: 1 });
   await page.goto("/csv");
-  await page.getByLabel("郵便番号").fill("1000001");
+  await page.getByRole("combobox", { name: "郵便番号" }).fill("1000001");
   await expect(page.getByText(/住所検索に失敗しました/)).toBeVisible();
   await page.getByRole("button", { name: "住所検索" }).click();
   await expect(page.getByLabel("都道府県")).toHaveValue("東京都");
@@ -129,7 +129,7 @@ test("normalizes pasted address fields and preserves Japanese text on save and e
     }),
   );
   await page.goto("/csv");
-  const zip = page.getByLabel("郵便番号");
+  const zip = page.getByRole("combobox", { name: "郵便番号" });
   await zip.fill("〒 ０１２−３４５６　");
   await expect(zip).toHaveValue("0123456");
   await expect(page.getByLabel("町域")).toHaveValue("第2町");
@@ -167,7 +167,7 @@ test("postal IME keydown and committed text insert only once", async ({
   page,
 }) => {
   await page.goto("/csv");
-  const zip = page.getByLabel("郵便番号");
+  const zip = page.getByRole("combobox", { name: "郵便番号" });
   await expect(zip).toHaveAttribute("inputmode", "numeric");
   await expect(zip).toHaveAttribute("autocorrect", "off");
   await expect(zip).toHaveAttribute("autocomplete", "off");
@@ -194,7 +194,7 @@ test("postal input filters non-digits and protects existing digits at the limit"
   page,
 }) => {
   await page.goto("/csv");
-  const zip = page.getByLabel("郵便番号");
+  const zip = page.getByRole("combobox", { name: "郵便番号" });
   await zip.focus();
   await page.keyboard.insertText("〒０a１Ａあ２－３#４５６７");
   await expect(zip).toHaveValue("0123456");
@@ -212,7 +212,7 @@ test("postal input filters non-digits and protects existing digits at the limit"
 test("postal IME updates do not duplicate digits", async ({ page }, info) => {
   test.skip(info.project.name !== "chrome", "Chrome IME protocol");
   await page.goto("/csv");
-  const zip = page.getByLabel("郵便番号");
+  const zip = page.getByRole("combobox", { name: "郵便番号" });
   await zip.focus();
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchKeyEvent", {
@@ -236,7 +236,7 @@ test("waits for composition and preserves the caret during postal edits", async 
   page,
 }) => {
   await page.goto("/csv");
-  const zip = page.getByLabel("郵便番号");
+  const zip = page.getByRole("combobox", { name: "郵便番号" });
   await zip.focus();
   await zip.dispatchEvent("compositionstart", { data: "" });
   await zip.evaluate((el: HTMLInputElement) => {
@@ -317,7 +317,7 @@ test("list entry and drag ordering preserve the edited address", async ({
 }) => {
   await page.goto("/csv");
   await page.getByRole("button", { name: "住所を追加" }).click();
-  await expect(page.getByLabel("郵便番号")).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "郵便番号" })).toBeFocused();
   await page.locator("input[type=file]").setInputFiles("public/sample.csv");
   const items = page.locator("ol li");
   await items.last().getByLabel("編集").click();
@@ -339,4 +339,47 @@ test("list entry and drag ordering preserve the edited address", async ({
   await page.getByText("CSVを保存").click();
   const csv = await readFile(await (await download).path(), "utf8");
   expect(csv.split(/\r?\n/)[2]).toContain("山田 太郎");
+});
+
+test("postal suggestions narrow to five distinct codes and support keyboard and pointer selection", async ({
+  page,
+}) => {
+  const addresses = Object.fromEntries(
+    [
+      "0123458",
+      "0123457",
+      "0123456",
+      "0123455",
+      "0123454",
+      "0123453",
+      "0123461",
+      "1123456",
+    ].map((zip) => [zip, [["北海道", "見本市", "町" + zip.slice(-2)]]]),
+  );
+  addresses["0123454"].push(["北海道", "見本市", "別町"]);
+  await page.route("**/postal.json", (r) => r.fulfill({ json: { addresses } }));
+  await page.goto("/csv");
+  const zip = page.getByRole("combobox", { name: "郵便番号" });
+  const items = page.getByRole("listbox").getByRole("option");
+  await zip.fill("０");
+  await expect(items).toHaveCount(5);
+  await expect(items.first()).toContainText("〒012-3453");
+  await expect(items.first()).toContainText("北海道見本市町53");
+  await zip.fill("012346");
+  await expect(items).toHaveCount(1);
+  await zip.press("Escape");
+  await expect(items).toHaveCount(0);
+  await zip.fill("012345");
+  await expect(items).toHaveCount(5);
+  await zip.press("ArrowDown");
+  await zip.press("Enter");
+  await expect(zip).toHaveValue("0123453");
+  await expect(page.getByLabel("町域")).toHaveValue("町53");
+  await expect(items).toHaveCount(0);
+  await zip.fill("012345");
+  await items.nth(1).click();
+  await expect(zip).toHaveValue("0123454");
+  await expect(page.getByLabel("住所候補")).toBeVisible();
+  await zip.fill("999");
+  await expect(items).toHaveCount(0);
 });

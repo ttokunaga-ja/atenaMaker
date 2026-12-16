@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { findAddresses, type PostalDictionary } from "./postal";
+import {
+  suggestPostalCodes,
+  findAddresses,
+  type PostalDictionary,
+} from "./postal";
 
 const dictionary = JSON.parse(
   readFileSync(new URL("../public/postal.json", import.meta.url), "utf8"),
@@ -28,4 +32,12 @@ describe("Japan Post address dictionary", () => {
     expect(findAddresses(dictionary, "4520962").length).toBeGreaterThan(1);
     expect(findAddresses(dictionary, "0000000")).toEqual([]);
   });
+});
+
+it("returns the first five matching codes including leading zeros, only for partial input", () => {
+  expect(
+    suggestPostalCodes(dictionary, "00100").map((item) => item.code),
+  ).toEqual(["0010000", "0010010", "0010011", "0010012", "0010013"]);
+  for (const prefix of ["", "a", "1000001", "000000"])
+    expect(suggestPostalCodes(dictionary, prefix)).toEqual([]);
 });

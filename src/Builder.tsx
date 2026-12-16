@@ -10,9 +10,15 @@ import {
   readCsv,
   type Row,
 } from "./csv";
-import { findAddresses, loadPostalDictionary, type Address } from "./postal";
+import {
+  suggestPostalCodes,
+  findAddresses,
+  loadPostalDictionary,
+  type Address,
+} from "./postal";
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Dialog,
@@ -91,6 +97,9 @@ export default function Builder() {
   const [draftDirty, setDraftDirty] = useState(false);
   const [importError, setImportError] = useState("");
   const [messages, setMessages] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<
+    ReturnType<typeof suggestPostalCodes>
+  >([]);
   const [options, setOptions] = useState<Address[]>([]);
   const [lookupStatus, setLookupStatus] = useState("");
   const [confirmation, setConfirmation] = useState<{
@@ -137,6 +146,7 @@ export default function Builder() {
 
   function clearSearch() {
     searchId.current++;
+    setSuggestions([]);
     setOptions([]);
     setLookupStatus("");
   }
@@ -276,6 +286,17 @@ export default function Builder() {
   }
 
   const composing = useRef(false);
+  async function suggest(prefix: string) {
+    const request = searchId.current;
+    try {
+      const dictionary = await loadPostalDictionary();
+      if (request === searchId.current)
+        setSuggestions(suggestPostalCodes(dictionary, prefix));
+    } catch {
+      // Suggestions are optional. The full postcode lookup reports failures and allows retry.
+    }
+  }
+
   function updatePostal(value: string, confirmed: boolean) {
     if (value !== draft.郵便番号)
       setDraft((current) => ({ ...current, 郵便番号: value }));
@@ -284,7 +305,9 @@ export default function Builder() {
     setDraftDirty(true);
     inputId.current++;
     clearSearch();
-    if (confirmed && /^\d{7}$/.test(value)) void lookup(value);
+    if (!confirmed) return;
+    if (/^\d{7}$/.test(value)) void lookup(value);
+    else if (value) void suggest(value);
   }
 
   function addressInput(
@@ -421,24 +444,58 @@ export default function Builder() {
               ))}
             </ToggleButtonGroup>
             <Stack direction="row" spacing={1} alignItems="center">
-              <TextField
-                label="郵便番号"
-                required
+              <Autocomplete
+                freeSolo
                 fullWidth
-                type="text"
-                slotProps={{
-                  htmlInput: {
-                    inputMode: "numeric",
-                    pattern: "[0-9]{7}",
-                    autoComplete: "off",
-                    autoCorrect: "off",
-                    autoCapitalize: "none",
-                    spellCheck: false,
-                  },
+                openOnFocus
+                disableClearable
+                sx={{ minWidth: 0 }}
+                options={suggestions}
+                inputValue={draft.郵便番号}
+                filterOptions={(items) => items}
+                getOptionLabel={(item) =>
+                  typeof item === "string" ? item : item.code
+                }
+                onChange={(_, item, reason) => {
+                  if (reason === "selectOption" && typeof item !== "string")
+                    updatePostal(item.code, true);
                 }}
-                value={draft.郵便番号}
-                placeholder="1000001"
-                {...addressInput(updatePostal, cleanPostal)}
+                renderOption={({ key, ...props }, item) => (
+                  <Box
+                    key={key}
+                    component="li"
+                    {...props}
+                    sx={{
+                      flexDirection: "column",
+                      alignItems: "flex-start !important",
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    <strong>{displayZip(item.code)}</strong>
+                    <Typography variant="body2" color="text.secondary">
+                      {item.address}
+                    </Typography>
+                  </Box>
+                )}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="郵便番号"
+                    required
+                    type="text"
+                    inputProps={{
+                      ...params.inputProps,
+                      inputMode: "numeric",
+                      pattern: "[0-9]{7}",
+                      autoComplete: "off",
+                      autoCorrect: "off",
+                      autoCapitalize: "none",
+                      spellCheck: false,
+                    }}
+                    placeholder="1000001"
+                    {...addressInput(updatePostal, cleanPostal)}
+                  />
+                )}
               />
               <Button
                 variant="outlined"
