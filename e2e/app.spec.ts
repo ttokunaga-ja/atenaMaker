@@ -107,8 +107,12 @@ test("builder handles multiple candidates, editing and duplicate management", as
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
-  page.on("dialog", (d) => d.accept());
   await page.getByText("全消去").click();
+  const confirmation = page.getByRole("dialog");
+  await confirmation.getByText("キャンセル").click();
+  await expect(page.locator("ol li")).toHaveCount(1);
+  await page.getByText("全消去").click();
+  await confirmation.getByText("消去する").click();
   await expect(page.locator("ol li")).toHaveCount(0);
 });
 
@@ -118,8 +122,11 @@ test("paper and direction changes update preview and downloaded pages", async ({
   await page.goto("/");
   await page.locator("input[type=file]").setInputFiles("public/sample.csv");
   await expect(page.getByLabel("用紙サイズ")).toHaveValue("A4");
-  await expect(page.getByLabel("文字方向")).toHaveValue("horizontal");
-  await page.getByLabel("文字方向").selectOption("vertical");
+  await expect(page.getByRole("button", { name: "横書き" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "縦書き" }).click();
   for (const [paper, w, h] of [
     ["A4", 210, 297],
     ["A3", 297, 420],
@@ -146,6 +153,38 @@ test("paper and direction changes update preview and downloaded pages", async ({
     if (testInfo.project.name === "chrome")
       await file.saveAs(testInfo.outputPath(paper + ".pdf"));
   }
-  await page.getByLabel("文字方向").selectOption("horizontal");
+  await page.getByRole("button", { name: "横書き" }).click();
   await expect(page.locator("canvas")).toBeVisible();
+});
+
+test("shared site palette follows OS, including mobile navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await expect(page.locator("body")).toHaveCSS(
+    "background-color",
+    "rgb(250, 250, 248)",
+    { timeout: 3000 },
+  );
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).toHaveCSS(
+    "background-color",
+    "rgb(0, 0, 0)",
+  );
+  for (const title of ["CSV作成", "使い方", "プライバシー", "宛名印刷"]) {
+    await page
+      .getByRole("navigation")
+      .getByRole("link", { name: title })
+      .click();
+    await expect(page.locator("h1")).toBeVisible();
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      "rgb(0, 0, 0)",
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(360);
+  }
 });

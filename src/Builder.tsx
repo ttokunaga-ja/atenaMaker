@@ -8,7 +8,27 @@ import {
   type Row,
 } from "./csv";
 import { findAddresses, loadPostalDictionary, type Address } from "./postal";
-import "./builder.css";
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  IconButton,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import Add from "@mui/icons-material/Add";
+import ArrowDownward from "@mui/icons-material/ArrowDownward";
+import ArrowUpward from "@mui/icons-material/ArrowUpward";
+import Download from "@mui/icons-material/Download";
+import Search from "@mui/icons-material/Search";
+import UploadFile from "@mui/icons-material/UploadFile";
 
 const kinds = [
   "個人",
@@ -46,6 +66,12 @@ export default function Builder() {
   const [options, setOptions] = useState<Address[]>([]);
   const [lookupStatus, setLookupStatus] = useState("");
   const [date, setDate] = useState("");
+  const [confirmation, setConfirmation] = useState<{
+    message: string;
+    label: string;
+    action: () => void;
+    destructive: boolean;
+  } | null>(null);
   const searchId = useRef(0);
   const inputId = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
@@ -63,11 +89,20 @@ export default function Builder() {
   const sender = kind.endsWith("差出人");
   const company = kind.startsWith("法人");
   const person = kind !== "法人";
-  const canDiscardDraft = () =>
-    !draftDirty || window.confirm("編集中の入力を破棄しますか？");
-  const canReplace = () =>
-    !(draftDirty || savedDirty) ||
-    window.confirm("保存していない変更を破棄しますか？");
+  function confirmAction(
+    message: string,
+    label: string,
+    action: () => void,
+    destructive = false,
+  ) {
+    setConfirmation({ message, label, action, destructive });
+  }
+
+  function discardDraft(action: () => void) {
+    if (draftDirty)
+      confirmAction("編集中の入力を破棄しますか？", "破棄する", action, true);
+    else action();
+  }
 
   function clearSearch() {
     searchId.current++;
@@ -88,9 +123,10 @@ export default function Builder() {
   }
 
   function edit(index: number) {
-    if (!canDiscardDraft()) return;
-    openRow(rows[index], index);
-    formRef.current?.scrollIntoView({ block: "start" });
+    discardDraft(() => {
+      openRow(rows[index], index);
+      formRef.current?.scrollIntoView({ block: "start" });
+    });
   }
 
   function updateRows(updated: Row[]) {
@@ -139,7 +175,6 @@ export default function Builder() {
   }
 
   async function importRows(file: File) {
-    if (!canReplace()) return;
     const request = ++inputId.current;
     try {
       const imported = await readCsv(file);
@@ -183,18 +218,21 @@ export default function Builder() {
       problems.push("氏名を入力してください。");
     setMessages(problems);
     if (problems.length) return;
-    if (
-      !wholeAddress &&
-      !number.trim() &&
-      !window.confirm("番地が空欄です。この住所を登録しますか？")
-    )
-      return;
-    updateRows(
-      editing === null
-        ? [...rows, row]
-        : rows.map((item, index) => (index === editing ? row : item)),
-    );
-    openRow();
+    const commitRow = () => {
+      updateRows(
+        editing === null
+          ? [...rows, row]
+          : rows.map((item, index) => (index === editing ? row : item)),
+      );
+      openRow();
+    };
+    if (!wholeAddress && !number.trim())
+      confirmAction(
+        "番地が空欄です。この住所を登録しますか？",
+        "登録する",
+        commitRow,
+      );
+    else commitRow();
   }
 
   function move(index: number, offset: number) {
@@ -207,27 +245,30 @@ export default function Builder() {
   }
 
   function remove(index: number) {
-    if (index === editing && !canDiscardDraft()) return;
-    if (index === editing) openRow();
-    else if (editing !== null && index < editing) setEditing(editing - 1);
-    updateRows(rows.filter((_, rowIndex) => index !== rowIndex));
+    const deleteRow = () => {
+      if (index === editing) openRow();
+      else if (editing !== null && index < editing) setEditing(editing - 1);
+      updateRows(rows.filter((_, rowIndex) => index !== rowIndex));
+    };
+    if (index === editing) discardDraft(deleteRow);
+    else deleteRow();
   }
 
   function field(key: keyof Row, label: string = key, required = false) {
     return (
-      <label key={key}>
-        {label}
-        <input
-          value={draft[key]}
-          required={required}
-          onChange={(event) => {
-            const value = event.target.value;
-            setDraft((current) => ({ ...current, [key]: value }));
-            setDraftDirty(true);
-            inputId.current++;
-          }}
-        />
-      </label>
+      <TextField
+        key={key}
+        label={label}
+        value={draft[key]}
+        required={required}
+        fullWidth
+        onChange={(event) => {
+          const value = event.target.value;
+          setDraft((current) => ({ ...current, [key]: value }));
+          setDraftDirty(true);
+          inputId.current++;
+        }}
+      />
     );
   }
 
@@ -252,23 +293,40 @@ export default function Builder() {
   const invalid = rows.map(errors);
 
   return (
-    <div className="builder">
-      <h1>CSV作成</h1>
-      <div className="builder-layout">
-        <form
+    <>
+      <Typography variant="h3" component="h1" mb={3}>
+        CSV作成
+      </Typography>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            md: "repeat(2, minmax(0, 1fr))",
+          },
+          alignItems: "start",
+          gap: 3,
+        }}
+      >
+        <Paper
+          component="form"
+          variant="outlined"
           autoComplete="off"
-          className="card builder-form"
           onSubmit={saveRow}
           ref={formRef}
+          sx={{ p: { xs: 2, sm: 3 }, scrollMarginTop: { xs: 120, md: 88 } }}
         >
-          <h2>
-            {editing === null
-              ? "宛先・差出人を追加"
-              : `${editing + 1}件目を編集`}
-          </h2>
-          <label>
-            入力種別
-            <select
+          <Stack spacing={2}>
+            <Typography variant="h6" component="h2">
+              {editing === null
+                ? "宛先・差出人を追加"
+                : `${editing + 1}件目を編集`}
+            </Typography>
+            <TextField
+              label="入力種別"
+              id="builder-kind"
+              select
+              slotProps={{ select: { native: true } }}
               value={kind}
               onChange={(event) => {
                 setKind(event.target.value as Kind);
@@ -278,23 +336,22 @@ export default function Builder() {
               {kinds.map((option) => (
                 <option key={option}>{option}</option>
               ))}
-            </select>
-          </label>
-          {company && field("法人名", "法人名", true)}
-          {company && (
-            <div className="builder-pair">
-              {field("部署名")}
-              {field("役職名")}
-            </div>
-          )}
-          {person && field("氏名", "氏名", kind !== "法人差出人")}
-          {!sender && field("敬称", "敬称（任意）")}
-          <div className="builder-zip">
-            <label>
-              郵便番号
-              <input
+            </TextField>
+            {company && field("法人名", "法人名", true)}
+            {company && (
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                {field("部署名")}
+                {field("役職名")}
+              </Stack>
+            )}
+            {person && field("氏名", "氏名", kind !== "法人差出人")}
+            {!sender && field("敬称", "敬称（任意）")}
+            <Stack direction="row" spacing={1} alignItems="center">
+              <TextField
+                label="郵便番号"
                 required
-                inputMode="numeric"
+                fullWidth
+                slotProps={{ htmlInput: { inputMode: "numeric" } }}
                 value={draft.郵便番号}
                 placeholder="100-0001"
                 onChange={(event) => {
@@ -307,32 +364,41 @@ export default function Builder() {
                   if (/^\d{7}$/.test(zip)) void lookup(zip);
                 }}
               />
-            </label>
-            <button type="button" onClick={() => void lookup()}>
-              住所検索
-            </button>
-          </div>
-          {lookupStatus && (
-            <p role="status" className="muted">
-              {lookupStatus}
-            </p>
-          )}
-          {date && (
-            <p className="muted">
-              日本郵便 全国の住所の郵便番号データ（{date}更新）
-            </p>
-          )}
-          {options.length > 0 && wholeAddress && (
-            <ul>
-              {options.map((option) => (
-                <li key={option.join("|")}>{option.join("")}</li>
-              ))}
-            </ul>
-          )}
-          {options.length > 0 && !wholeAddress && (
-            <label>
-              住所候補
-              <select
+              <Button
+                variant="outlined"
+                startIcon={<Search />}
+                sx={{ flexShrink: 0 }}
+                onClick={() => void lookup()}
+              >
+                住所検索
+              </Button>
+            </Stack>
+            {lookupStatus && (
+              <Typography variant="body2" color="text.secondary" role="status">
+                {lookupStatus}
+              </Typography>
+            )}
+            {date && (
+              <Typography variant="caption" color="text.secondary">
+                日本郵便 全国の住所の郵便番号データ（{date}更新）
+              </Typography>
+            )}
+            {options.length > 0 && wholeAddress && (
+              <Box component="ul" sx={{ pl: 3 }}>
+                {options.map((option) => (
+                  <li key={option.join("|")}>{option.join("")}</li>
+                ))}
+              </Box>
+            )}
+            {options.length > 0 && !wholeAddress && (
+              <TextField
+                label="住所候補"
+                id="builder-candidate"
+                select
+                slotProps={{
+                  select: { native: true },
+                  inputLabel: { shrink: true },
+                }}
                 value=""
                 onChange={(event) => {
                   if (!event.target.value) return;
@@ -347,19 +413,19 @@ export default function Builder() {
                     {option.join("")}
                   </option>
                 ))}
-              </select>
-            </label>
-          )}
-          {wholeAddress ? (
-            field("住所1", "住所1（都道府県から番地まで）", true)
-          ) : (
-            <>
-              <div className="builder-pair">
-                {["都道府県", "市区町村"].map((label, index) => (
-                  <label key={label}>
-                    {label}
-                    <input
+              </TextField>
+            )}
+            {wholeAddress ? (
+              field("住所1", "住所1（都道府県から番地まで）", true)
+            ) : (
+              <>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  {["都道府県", "市区町村"].map((label, index) => (
+                    <TextField
+                      key={label}
+                      label={label}
                       required
+                      fullWidth
                       value={address[index]}
                       onChange={(event) => {
                         const value = event.target.value;
@@ -371,13 +437,12 @@ export default function Builder() {
                         setDraftDirty(true);
                       }}
                     />
-                  </label>
-                ))}
-              </div>
-              <div className="builder-pair">
-                <label>
-                  町域
-                  <input
+                  ))}
+                </Stack>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  <TextField
+                    label="町域"
+                    fullWidth
                     value={address[2]}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -385,150 +450,233 @@ export default function Builder() {
                       setDraftDirty(true);
                     }}
                   />
-                </label>
-                <label>
-                  番地
-                  <input
+                  <TextField
+                    label="番地"
+                    fullWidth
                     value={number}
                     onChange={(event) => {
                       setNumber(event.target.value);
                       setDraftDirty(true);
                     }}
                   />
-                </label>
-              </div>
-            </>
-          )}
-          {field("住所2", "建物名・部屋番号")}
-          {messages.length > 0 && (
-            <ul className="error" role="alert">
-              {messages.map((message) => (
-                <li key={message}>{message}</li>
-              ))}
-            </ul>
-          )}
-          <div className="actions">
-            <button className="primary" type="submit">
-              {editing === null ? "一覧に追加" : "変更を反映"}
-            </button>
-            {(editing !== null || draftDirty) && (
-              <button
-                type="button"
+                </Stack>
+              </>
+            )}
+            {field("住所2", "建物名・部屋番号")}
+            {messages.length > 0 && (
+              <Alert severity="error">
+                <Box component="ul" sx={{ m: 0, pl: 2 }}>
+                  {messages.map((message) => (
+                    <li key={message}>{message}</li>
+                  ))}
+                </Box>
+              </Alert>
+            )}
+            <Stack direction="row" flexWrap="wrap" gap={1}>
+              <Button
+                variant="contained"
+                type="submit"
+                startIcon={editing === null ? <Add /> : undefined}
+              >
+                {editing === null ? "一覧に追加" : "変更を反映"}
+              </Button>
+              {(editing !== null || draftDirty) && (
+                <Button onClick={() => discardDraft(() => openRow())}>
+                  入力を取り消す
+                </Button>
+              )}
+            </Stack>
+          </Stack>
+        </Paper>
+        <Paper
+          component="section"
+          variant="outlined"
+          sx={{ p: { xs: 2, sm: 3 } }}
+        >
+          <Stack spacing={2}>
+            <Typography variant="h6" component="h2">
+              宛名一覧（{rows.length}件）
+            </Typography>
+            <Button
+              component="label"
+              variant="outlined"
+              startIcon={<UploadFile />}
+              sx={{
+                alignSelf: "flex-start",
+                "&:has(input:focus-visible)": {
+                  outline: "2px solid",
+                  outlineOffset: 2,
+                },
+              }}
+            >
+              既存CSVを読み込む
+              <Box
+                component="input"
+                type="file"
+                accept=".csv,text/csv"
+                sx={{
+                  position: "absolute",
+                  width: "1px",
+                  height: "1px",
+                  overflow: "hidden",
+                  clipPath: "inset(50%)",
+                }}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) return;
+                  const loadFile = () => void importRows(file);
+                  if (draftDirty || savedDirty) {
+                    confirmAction(
+                      "保存していない変更を破棄しますか？",
+                      "破棄して読み込む",
+                      loadFile,
+                      true,
+                    );
+                  } else loadFile();
+                }}
+              />
+            </Button>
+            {rows.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">
+                フォームから追加するか、既存CSVを読み込んでください。
+              </Typography>
+            ) : (
+              <Stack
+                component="ol"
+                spacing={1}
+                sx={{ m: 0, p: 0, listStyle: "none" }}
+              >
+                {rows.map((row, index) => (
+                  <Paper
+                    component="li"
+                    variant="outlined"
+                    key={index}
+                    sx={{ p: 2, overflowWrap: "anywhere" }}
+                  >
+                    <Typography component="strong" fontWeight={700}>
+                      {summary(row) || "名前未入力"}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {[row.郵便番号, row.住所1, row.住所2]
+                        .filter(Boolean)
+                        .join(" ")}
+                    </Typography>
+                    {duplicates[index] && (
+                      <Typography variant="body2" color="warning.main">
+                        同じ宛名が一覧にあります。
+                      </Typography>
+                    )}
+                    {invalid[index].map((message) => (
+                      <Typography
+                        variant="body2"
+                        color="error.main"
+                        key={message}
+                      >
+                        {message}
+                      </Typography>
+                    ))}
+                    <Stack direction="row" flexWrap="wrap" gap={0.5} mt={1}>
+                      <Button onClick={() => edit(index)}>編集</Button>
+                      <Button onClick={() => updateRows([...rows, { ...row }])}>
+                        複製
+                      </Button>
+                      <IconButton
+                        disabled={index === 0}
+                        onClick={() => move(index, -1)}
+                        aria-label={`${index + 1}件目を上へ`}
+                      >
+                        <ArrowUpward />
+                      </IconButton>
+                      <IconButton
+                        disabled={index === rows.length - 1}
+                        onClick={() => move(index, 1)}
+                        aria-label={`${index + 1}件目を下へ`}
+                      >
+                        <ArrowDownward />
+                      </IconButton>
+                      <Button color="error" onClick={() => remove(index)}>
+                        削除
+                      </Button>
+                    </Stack>
+                  </Paper>
+                ))}
+              </Stack>
+            )}
+            <Stack direction="row" flexWrap="wrap" gap={1}>
+              <Button
+                variant="contained"
+                startIcon={<Download />}
+                disabled={
+                  !rows.length || invalid.some((issues) => issues.length)
+                }
                 onClick={() => {
-                  if (canDiscardDraft()) openRow();
+                  const download = () => {
+                    exportCsv(rows);
+                    setSavedDirty(false);
+                  };
+                  if (draftDirty) {
+                    confirmAction(
+                      "編集中の内容はCSVに含まれません。一覧をダウンロードしますか？",
+                      "ダウンロードする",
+                      download,
+                    );
+                  } else download();
                 }}
               >
-                入力を取り消す
-              </button>
-            )}
-          </div>
-        </form>
-        <section className="card builder-list">
-          <h2>宛名一覧（{rows.length}件）</h2>
-          <label>
-            既存CSVを読み込む
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                if (file) void importRows(file);
-              }}
-            />
-          </label>
-          {rows.length === 0 ? (
-            <p className="muted">
-              フォームから追加するか、既存CSVを読み込んでください。
-            </p>
-          ) : (
-            <ol className="builder-rows">
-              {rows.map((row, index) => (
-                <li key={index}>
-                  <strong>{summary(row) || "名前未入力"}</strong>
-                  <p>
-                    {[row.郵便番号, row.住所1, row.住所2]
-                      .filter(Boolean)
-                      .join(" ")}
-                  </p>
-                  {duplicates[index] && (
-                    <p className="error">同じ宛名が一覧にあります。</p>
-                  )}
-                  {invalid[index].map((message) => (
-                    <p className="error" key={message}>
-                      {message}
-                    </p>
-                  ))}
-                  <div className="actions">
-                    <button type="button" onClick={() => edit(index)}>
-                      編集
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateRows([...rows, { ...row }])}
-                    >
-                      複製
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      onClick={() => move(index, -1)}
-                      aria-label={`${index + 1}件目を上へ`}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === rows.length - 1}
-                      onClick={() => move(index, 1)}
-                      aria-label={`${index + 1}件目を下へ`}
-                    >
-                      ↓
-                    </button>
-                    <button type="button" onClick={() => remove(index)}>
-                      削除
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          <div className="actions">
-            <button
-              className="primary"
-              type="button"
-              disabled={!rows.length || invalid.some((issues) => issues.length)}
-              onClick={() => {
-                if (
-                  draftDirty &&
-                  !window.confirm(
-                    "編集中の内容はCSVに含まれません。一覧をダウンロードしますか？",
-                  )
-                )
-                  return;
-                exportCsv(rows);
-                setSavedDirty(false);
-              }}
-            >
-              CSVをダウンロード
-            </button>
-            <button
-              type="button"
-              disabled={!rows.length && !draftDirty}
-              onClick={() => {
-                if (!window.confirm("一覧と入力中の内容をすべて消去しますか？"))
-                  return;
-                inputId.current++;
-                setRows([]);
-                setSavedDirty(false);
-                openRow();
-              }}
-            >
-              全消去
-            </button>
-          </div>
-        </section>
-      </div>
-    </div>
+                CSVをダウンロード
+              </Button>
+              <Button
+                color="error"
+                disabled={!rows.length && !draftDirty}
+                onClick={() => {
+                  confirmAction(
+                    "一覧と入力中の内容をすべて消去しますか？",
+                    "消去する",
+                    () => {
+                      inputId.current++;
+                      setRows([]);
+                      setSavedDirty(false);
+                      openRow();
+                    },
+                    true,
+                  );
+                }}
+              >
+                全消去
+              </Button>
+            </Stack>
+          </Stack>
+        </Paper>
+      </Box>
+      <Dialog
+        open={confirmation !== null}
+        onClose={() => setConfirmation(null)}
+        aria-labelledby="builder-confirm-title"
+        aria-describedby="builder-confirm-description"
+      >
+        <DialogTitle id="builder-confirm-title">確認</DialogTitle>
+        <DialogContent>
+          <DialogContentText id="builder-confirm-description">
+            {confirmation?.message}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button autoFocus onClick={() => setConfirmation(null)}>
+            キャンセル
+          </Button>
+          <Button
+            variant="contained"
+            color={confirmation?.destructive ? "error" : "primary"}
+            onClick={() => {
+              setConfirmation(null);
+              confirmation?.action();
+            }}
+          >
+            {confirmation?.label}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
   );
 }

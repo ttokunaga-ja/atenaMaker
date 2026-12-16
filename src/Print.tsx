@@ -1,3 +1,20 @@
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  Link,
+  Paper,
+  Stack,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from "@mui/material";
+import DownloadIcon from "@mui/icons-material/Download";
+import PrintIcon from "@mui/icons-material/Print";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { readCsv, errors, lineOf, type Row } from "./csv";
 import { generate, papers, type Settings } from "./pdf";
@@ -36,35 +53,80 @@ function Preview({ output }: { output: Output }) {
   const frame = useRef<HTMLIFrameElement>(null);
   return (
     <>
-      <div className="actions">
-        <a className="primary" href={output.url} download="atena.pdf">
+      <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
+        <Button
+          variant="contained"
+          startIcon={<DownloadIcon />}
+          href={output.url}
+          download="atena.pdf"
+        >
           PDFを保存
-        </a>
-        <button onClick={() => frame.current?.contentWindow?.print()}>
+        </Button>
+        <Button
+          variant="outlined"
+          startIcon={<PrintIcon />}
+          onClick={() => frame.current?.contentWindow?.print()}
+        >
           印刷する
-        </button>
-      </div>
-      <iframe
-        className="printer"
+        </Button>
+      </Stack>
+      <Box
+        component="iframe"
+        sx={{
+          position: "fixed",
+          left: "-200vw",
+          width: 1,
+          height: 1,
+          border: 0,
+        }}
         ref={frame}
         title="印刷用PDF"
         src={output.url}
       />
-      <div className="actions pager">
-        <button disabled={page <= 1} onClick={() => setPage(page - 1)}>
+      <Stack
+        direction="row"
+        justifyContent="center"
+        alignItems="center"
+        gap={1}
+      >
+        <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
           前へ
-        </button>
+        </Button>
         {page} / {count} ページ
-        <button disabled={page >= count} onClick={() => setPage(page + 1)}>
+        <Button disabled={page >= count} onClick={() => setPage(page + 1)}>
           次へ
-        </button>
-      </div>
+        </Button>
+      </Stack>
       {failed ? (
-        <p className="error">
+        <Alert severity="error">
           プレビューを表示できません。PDFを保存して確認してください。
-        </p>
+        </Alert>
       ) : (
-        <canvas aria-label="印刷プレビュー" ref={canvas} />
+        <Box
+          sx={(theme) => ({
+            bgcolor: "grey.200",
+            p: { xs: 1, sm: 2 },
+            borderRadius: 1,
+            ...theme.applyStyles("dark", {
+              backgroundColor: theme.palette.grey[900],
+            }),
+          })}
+        >
+          <Box
+            component="canvas"
+            aria-label="印刷プレビュー"
+            ref={canvas}
+            sx={{
+              display: "block",
+              width: "100%",
+              maxWidth: 580,
+              height: "auto",
+              bgcolor: "common.white",
+              mx: "auto",
+              boxShadow: 1,
+            }}
+          />
+        </Box>
       )}
     </>
   );
@@ -161,254 +223,357 @@ export default function Print() {
       }}
     />
   );
-  const alert = error && (
-    <p role="alert" className="error">
-      {error}
-    </p>
-  );
+  const alert = error && <Alert severity="error">{error}</Alert>;
   if (!rows.length)
     return (
-      <section className="intro">
+      <Stack
+        component="section"
+        spacing={2}
+        alignItems="center"
+        textAlign="center"
+        sx={{ maxWidth: 760, mx: "auto", py: { xs: 2, sm: 5 } }}
+      >
         {pick}
-        <span className="eyebrow">A3・A4・A5・B5 普通紙　 /　 宛名ラベル</span>
-        <h1>CSVから宛名ラベルを作成</h1>
-        <p className="muted">
+        <Typography variant="body2" color="text.secondary">
+          A3・A4・A5・B5 普通紙
+        </Typography>
+        <Typography
+          variant="h3"
+          component="h1"
+          sx={{ fontSize: { xs: "1.75rem", sm: "2.5rem" } }}
+        >
+          CSVから宛名ラベルを作成
+        </Typography>
+        <Typography color="text.secondary">
           印刷して、切り取って、貼るだけ。専用の用紙は不要です。
-        </p>
-        <div
-          className="drop"
+        </Typography>
+        <Stack
+          component={Paper}
+          variant="outlined"
+          spacing={2}
+          alignItems="center"
+          sx={{
+            width: "100%",
+            px: 2,
+            py: { xs: 3, sm: 4 },
+            borderStyle: "dashed",
+            borderColor: "primary.main",
+            bgcolor: "action.hover",
+          }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
             void load(e.dataTransfer.files[0]);
           }}
         >
-          <svg width="68" height="78" viewBox="0 0 68 78" aria-hidden="true">
-            <rect
-              x="7"
-              y="3"
-              width="54"
-              height="72"
-              rx="5"
-              fill="white"
-              stroke="#116456"
-              strokeWidth="2"
-            />
+          <Box
+            aria-hidden="true"
+            sx={{
+              width: 68,
+              height: 86,
+              display: "grid",
+              gridTemplateColumns: "repeat(2, 1fr)",
+              gap: 0.5,
+              p: 1,
+              border: 2,
+              borderColor: "primary.main",
+              borderRadius: 1,
+              bgcolor: "background.paper",
+              transform: "rotate(-7deg)",
+              boxShadow: 2,
+            }}
+          >
             {Array.from({ length: 8 }, (_, i) => (
-              <rect
+              <Box
                 key={i}
-                x={14 + (i % 2) * 22}
-                y={11 + Math.floor(i / 2) * 15}
-                width="18"
-                height="11"
-                rx="2"
-                fill={i === 0 ? "#167662" : "#c7e5da"}
+                sx={{
+                  borderRadius: 0.35,
+                  bgcolor: i === 0 ? "primary.main" : "action.selected",
+                  borderBottom: 2,
+                  borderColor: i === 0 ? "primary.dark" : "divider",
+                }}
               />
             ))}
-          </svg>
-          <h2>{loading ? "読み込み中…" : "CSVをドラッグ＆ドロップ"}</h2>
-          <button className="primary" onClick={() => input.current?.click()}>
+          </Box>
+          <Typography variant="h6" component="h2">
+            {loading ? "読み込み中…" : "CSVをドラッグ＆ドロップ"}
+          </Typography>
+          <Button
+            variant="contained"
+            startIcon={<UploadFileIcon />}
+            onClick={() => input.current?.click()}
+          >
             CSVを選択する
-          </button>
-          <p className="muted">UTF-8・Shift_JIS 対応</p>
+          </Button>
+          <Typography color="text.secondary">UTF-8・Shift_JIS 対応</Typography>
           {alert}
-        </div>
-        <div className="links">
-          <a href="/sample.csv" download>
+        </Stack>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={{ xs: 0, sm: 3 }}
+          sx={{
+            "& a": {
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              minHeight: 44,
+            },
+          }}
+        >
+          <Link href="/sample.csv" download>
             サンプルCSVをダウンロード
-          </a>
-          <a href="/csv">フォームからCSVを作成する →</a>
-        </div>
-      </section>
+          </Link>
+          <Link href="/csv">フォームからCSVを作成する →</Link>
+        </Stack>
+      </Stack>
     );
   return (
     <>
-      <h1>印刷プレビュー</h1>
+      <Typography variant="h3" component="h1" mb={3}>
+        印刷プレビュー
+      </Typography>
       {pick}
-      <div className="workspace">
-        <aside className="card">
-          <strong>{file}</strong>
-          <p>
+      <Box
+        sx={{
+          display: "grid",
+          gap: 3,
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            md: "minmax(0, 300px) minmax(0, 1fr)",
+          },
+          alignItems: "start",
+        }}
+      >
+        <Stack
+          component={Paper}
+          variant="outlined"
+          spacing={2}
+          sx={{ p: { xs: 1.5, sm: 2 } }}
+        >
+          <Typography
+            component="strong"
+            fontWeight={700}
+            sx={{ overflowWrap: "anywhere" }}
+          >
+            {file}
+          </Typography>
+          <Typography color="text.secondary">
             {rows.length}件中 {selected.length}件を選択
-          </p>
-          <div className="actions">
-            <button onClick={() => input.current?.click()}>変更</button>
-            <button onClick={reset}>クリア</button>
-          </div>
-          <h2>印刷設定</h2>
-          <label>
-            用紙サイズ
-            <select
-              value={settings.paper}
-              onChange={(e) => {
-                change();
-                setSettings({
-                  ...settings,
-                  paper: e.target.value as Settings["paper"],
-                });
-              }}
-            >
-              {Object.entries(papers).map(([key, [w, h]]) => (
-                <option key={key} value={key}>
-                  {key === "B5" ? "JIS B5" : key}（{w} × {h} mm）
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            文字方向
-            <select
+          </Typography>
+          <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
+            <Button onClick={() => input.current?.click()}>変更</Button>
+            <Button onClick={reset}>クリア</Button>
+          </Stack>
+          <Typography variant="h6" component="h2">
+            印刷設定
+          </Typography>
+          <TextField
+            id="print-paper"
+            label="用紙サイズ"
+            select
+            slotProps={{ select: { native: true } }}
+            value={settings.paper}
+            onChange={(e) => {
+              change();
+              setSettings({
+                ...settings,
+                paper: e.target.value as Settings["paper"],
+              });
+            }}
+          >
+            {Object.entries(papers).map(([key, [w, h]]) => (
+              <option key={key} value={key}>
+                {key === "B5" ? "JIS B5" : key}（{w} × {h} mm）
+              </option>
+            ))}
+          </TextField>
+          <Stack spacing={0.5}>
+            <Typography id="print-direction-label" variant="body2">
+              文字方向
+            </Typography>
+            <ToggleButtonGroup
+              exclusive
+              fullWidth
+              aria-labelledby="print-direction-label"
+              sx={{ "& .MuiToggleButton-root": { minHeight: 44 } }}
               value={settings.vertical ? "vertical" : "horizontal"}
-              onChange={(e) => {
+              onChange={(_, direction: "vertical" | "horizontal" | null) => {
+                if (direction === null) return;
                 change();
                 setSettings({
                   ...settings,
-                  vertical: e.target.value === "vertical",
+                  vertical: direction === "vertical",
                 });
               }}
             >
-              <option value="horizontal">横書き</option>
-              <option value="vertical">縦書き</option>
-            </select>
-          </label>
-          <label>
-            面数
-            <select
-              value={settings.faces}
-              onChange={(e) => {
+              <ToggleButton value="horizontal">横書き</ToggleButton>
+              <ToggleButton value="vertical">縦書き</ToggleButton>
+            </ToggleButtonGroup>
+          </Stack>
+          <TextField
+            id="print-faces"
+            label="面数"
+            select
+            slotProps={{ select: { native: true } }}
+            value={settings.faces}
+            onChange={(e) => {
+              change();
+              setSettings({ ...settings, faces: +e.target.value });
+            }}
+          >
+            {[4, 6, 8, 10, 12, 20].map((n) => (
+              <option key={n} value={n}>
+                {n}面（2列 × {n / 2}行）
+              </option>
+            ))}
+          </TextField>
+          <TextField
+            id="print-font"
+            label="書体"
+            select
+            slotProps={{ select: { native: true } }}
+            value={settings.font}
+            onChange={(e) => {
+              change();
+              setSettings({
+                ...settings,
+                font: e.target.value as typeof settings.font,
+              });
+            }}
+          >
+            <option value="sans">ゴシック</option>
+            <option value="serif">明朝</option>
+          </TextField>
+          <TextField
+            id="print-size"
+            label="宛名サイズ"
+            select
+            slotProps={{ select: { native: true } }}
+            value={settings.size}
+            onChange={(e) => {
+              change();
+              setSettings({ ...settings, size: +e.target.value });
+            }}
+          >
+            {[12, 14, 16, 18, 20].map((n) => (
+              <option key={n} value={n}>
+                {n} pt
+              </option>
+            ))}
+          </TextField>
+          <TextField
+            id="print-copies"
+            label="部数"
+            type="number"
+            slotProps={{ htmlInput: { min: 1, max: 100 } }}
+            value={copies}
+            onChange={(e) => {
+              const n = Math.max(1, Math.min(100, Math.floor(+e.target.value)));
+              if (n !== copies) {
                 change();
-                setSettings({ ...settings, faces: +e.target.value });
-              }}
-            >
-              {[4, 6, 8, 10, 12, 20].map((n) => (
-                <option key={n} value={n}>
-                  {n}面（2列 × {n / 2}行）
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            書体
-            <select
-              value={settings.font}
-              onChange={(e) => {
-                change();
-                setSettings({
-                  ...settings,
-                  font: e.target.value as typeof settings.font,
-                });
-              }}
-            >
-              <option value="sans">ゴシック</option>
-              <option value="serif">明朝</option>
-            </select>
-          </label>
-          <label>
-            宛名サイズ
-            <select
-              value={settings.size}
-              onChange={(e) => {
-                change();
-                setSettings({ ...settings, size: +e.target.value });
-              }}
-            >
-              {[12, 14, 16, 18, 20].map((n) => (
-                <option key={n} value={n}>
-                  {n} pt
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            部数
-            <input
-              type="number"
-              min="1"
-              max="100"
-              value={copies}
-              onChange={(e) => {
-                const n = Math.max(
-                  1,
-                  Math.min(100, Math.floor(+e.target.value)),
-                );
-                if (n !== copies) {
+                setCopies(n);
+              }
+            }}
+          />
+          <FormControlLabel
+            label="切り取り線"
+            control={
+              <Checkbox
+                checked={settings.lines}
+                onChange={() => {
                   change();
-                  setCopies(n);
-                }
-              }}
-            />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.lines}
-              onChange={() => {
-                change();
-                setSettings({ ...settings, lines: !settings.lines });
-              }}
-            />{" "}
-            切り取り線
-          </label>
-          <details open={invalid || undefined}>
-            <summary>印刷対象を選ぶ</summary>
-            <div className="actions">
-              <button
+                  setSettings({ ...settings, lines: !settings.lines });
+                }}
+              />
+            }
+          />
+          <Box component="details" open={invalid || undefined}>
+            <Box
+              component="summary"
+              sx={{ cursor: "pointer", minHeight: 44, py: 1 }}
+            >
+              印刷対象を選ぶ
+            </Box>
+            <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
+              <Button
                 onClick={() => {
                   change();
                   setExcluded(new Set());
                 }}
               >
                 全選択
-              </button>
-              <button
+              </Button>
+              <Button
                 onClick={() => {
                   change();
                   setExcluded(new Set(rows));
                 }}
               >
                 全解除
-              </button>
-            </div>
+              </Button>
+            </Stack>
             {rows.map((r, i) => (
-              <label key={i}>
-                <input
-                  type="checkbox"
-                  checked={!excluded.has(r)}
-                  onChange={() => {
-                    change();
-                    const next = new Set(excluded);
-                    if (!next.delete(r)) next.add(r);
-                    setExcluded(next);
-                  }}
-                />{" "}
-                {lineOf(r)}行目　{r.氏名 || r.法人名}
-                {issues[i].length > 0 && (
-                  <span className="error"> {issues[i].join("、")}</span>
-                )}
-              </label>
+              <FormControlLabel
+                key={i}
+                sx={{
+                  m: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  overflowWrap: "anywhere",
+                }}
+                control={
+                  <Checkbox
+                    checked={!excluded.has(r)}
+                    onChange={() => {
+                      change();
+                      const next = new Set(excluded);
+                      if (!next.delete(r)) next.add(r);
+                      setExcluded(next);
+                    }}
+                  />
+                }
+                label={
+                  <>
+                    {lineOf(r)}行目　{r.氏名 || r.法人名}
+                    {issues[i].length > 0 && (
+                      <Typography component="span" color="error.main">
+                        {" "}
+                        {issues[i].join("、")}
+                      </Typography>
+                    )}
+                  </>
+                }
+              />
             ))}
-          </details>
-        </aside>
-        <section className="preview">
-          <strong>
+          </Box>
+        </Stack>
+        <Stack
+          component={Paper}
+          variant="outlined"
+          spacing={2}
+          sx={{ p: { xs: 1.5, sm: 2 } }}
+        >
+          <Typography component="strong" fontWeight={700}>
             {settings.paper}用紙{" "}
             {Math.ceil((selected.length * copies) / settings.faces)}枚
-          </strong>
-          　実際のサイズ（100%）で印刷してください。
+          </Typography>
+          <Typography color="text.secondary">
+            実際のサイズ（100%）で印刷してください。
+          </Typography>
           {alert ||
             (invalid ? (
-              <p role="alert" className="error">
+              <Alert severity="error">
                 エラーの行を除外するか、CSVを修正して再読み込みしてください。
-              </p>
+              </Alert>
             ) : !selected.length ? (
-              <p>対象を選んでください。</p>
+              <Typography>対象を選んでください。</Typography>
             ) : output ? (
               <Preview output={output} />
             ) : (
-              <p>PDFを生成しています…</p>
+              <Typography role="status">PDFを生成しています…</Typography>
             ))}
-        </section>
-      </div>
+        </Stack>
+      </Box>
     </>
   );
 }
