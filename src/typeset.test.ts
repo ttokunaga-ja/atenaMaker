@@ -238,3 +238,54 @@ test("every envelope supports a standard address on either side in both directio
       }
   }
 });
+
+test.each([
+  ["営業企画部", "部署名"],
+  ["", "法人名"],
+])(
+  "moves a long title to %s to keep a short name whole",
+  (department, host) => {
+    const r = {
+      ...sample,
+      住所1: "東京都千代田区1-2-3",
+      住所2: "",
+      法人名: "見本商事",
+      部署名: department,
+      役職名: "代表取締役社長",
+    };
+    const plan = typeset(r, font, pt(62), pt(112), false, 20)!;
+    const page = pdf.addPage([pt(70), pt(120)]);
+    const draw = vi.spyOn(page, "drawText");
+    plan.draw(page, pt(4), pt(116));
+    const calls = draw.mock.calls;
+    const title = calls.filter(([t]) => t.includes(r.役職名));
+    expect(title).toHaveLength(1);
+    const group = calls.find(([t]) =>
+      t.includes(host === "部署名" ? "企画部" : "商事"),
+    )!;
+    expect(title[0][1]!.y).toBeCloseTo(group[1]!.y!);
+    expect(plan.metrics.find((m) => m.field === "氏名")?.lines).toEqual([
+      "山田 太郎　様",
+    ]);
+  },
+);
+test("preserves the name when a short vertical column fits it without the job title", () => {
+  const r = {
+    ...sample,
+    住所1: "東京都千代田区1-2-3",
+    住所2: "",
+    部署名: "営業部",
+    役職名: "部長",
+  };
+  const plan = typeset(r, font, pt(112), pt(57), true, 20)!;
+  expect(plan.metrics.find((m) => m.field === "氏名")?.lines).toEqual([
+    "山田 太郎　様",
+  ]);
+  const page = pdf.addPage([pt(120), pt(65)]);
+  const draw = vi.spyOn(page, "drawText");
+  plan.draw(page, pt(4), pt(61));
+  const at = (s: string) => draw.mock.calls.find(([text]) => text === s)![1]!;
+  const center = (s: string) => at(s).x! + at(s).size! / 2;
+  expect(center("長")).toBeCloseTo(center("営"));
+  expect(at("山").x).toBeCloseTo(at("様").x!);
+});

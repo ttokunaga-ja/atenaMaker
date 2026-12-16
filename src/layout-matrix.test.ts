@@ -102,7 +102,7 @@ test.each(["Sans", "Serif"])(
                 ).toBe(true);
             }
             if (suffix) expect(lines.at(-1)?.trim(), label).not.toBe(suffix);
-            if (vertical === name.startsWith("長形") && row.氏名) {
+            if (row.氏名) {
               expect(
                 lines.some((l) => l.includes(row.氏名)),
                 label,

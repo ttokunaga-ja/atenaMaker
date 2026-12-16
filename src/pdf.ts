@@ -85,7 +85,7 @@ export async function generate(
       if (!layout)
         throw Error(
           ref +
-            "がラベルに収まりません。文字方向や基準サイズを変えるか、CSVの表記を確認してください。",
+            "がラベルに収まりません。基準サイズやCSVの表記を確認してください。",
         );
       for (const m of layout.metrics) {
         if (
