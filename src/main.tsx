@@ -139,6 +139,21 @@ root.render(
             <Info path={path} />
           )}
         </Suspense>
+        {(path === "/" || path === "/csv") && (
+          <Box
+            data-ad-placement={path === "/" ? "home" : "csv"}
+            sx={{
+              display: "grid",
+              justifyItems: "center",
+              textAlign: "center",
+              gridTemplateColumns: "minmax(0, 1fr)",
+              mt: 6,
+              "& > *": { maxWidth: "100%" },
+              "&:empty": { display: "none" },
+              "@media print": { display: "none" },
+            }}
+          />
+        )}
       </Container>
     </Box>
   </ThemeProvider>,
