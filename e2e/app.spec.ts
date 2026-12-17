@@ -22,6 +22,9 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
   expect(data.toString()).toContain("東京都千代田区千代田1-2-3");
   expect(requests.join(" ")).not.toMatch(/Print-|pdf\.worker|\.ttf/);
   await waitForCache();
+  expect(
+    await page.evaluate(async () => (await caches.match("/"))?.redirected),
+  ).toBe(false);
   await expect(page.getByText("オフライン利用可")).toHaveCount(0);
   await context.setOffline(true);
   await page.reload();

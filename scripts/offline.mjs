@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 const assets = readdirSync("dist/assets").map((f) => "/assets/" + f);
 const common = [
-  "/index.html",
+  "/",
   "/sample.csv",
   "/third-party-licenses.txt",
   "/fonts/OFL-Sans.txt",
@@ -19,9 +19,12 @@ const builder = [
   "/postal.json",
   ...assets.filter((f) => f.includes("/Builder-")),
 ];
-const hash = createHash("sha256");
+const worker = readFileSync("scripts/sw.js", "utf8");
+const hash = createHash("sha256").update(worker);
 for (const file of [...common, ...print, ...builder])
-  hash.update(readFileSync("dist" + file));
+  hash
+    .update(file)
+    .update(readFileSync(file === "/" ? "dist/index.html" : "dist" + file));
 writeFileSync(
   "dist/sw.js",
   'const version="atena-' +
@@ -29,5 +32,5 @@ writeFileSync(
     '";const groups=' +
     JSON.stringify({ common, print, builder }) +
     ";\n" +
-    readFileSync("scripts/sw.js", "utf8"),
+    worker,
 );

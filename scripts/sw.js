@@ -36,7 +36,7 @@ self.addEventListener("fetch", (event) => {
   const file =
     req.mode === "navigate" &&
     ["/", "/csv", "/guide", "/terms", "/privacy"].includes(url.pathname)
-      ? "/index.html"
+      ? "/"
       : url.pathname;
   if (known.has(file))
     event.respondWith(
