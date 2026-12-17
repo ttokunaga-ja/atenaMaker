@@ -333,6 +333,13 @@ export function typeset(
       sizes,
     );
     const zip = fields[0];
+    const front = !!sheet?.postcode;
+    const recipient = row.氏名 ? 3 : 2;
+    const inset = sheet ? (sheet.addressInset * 72) / 25.4 : 0;
+    const half = sheet ? (sheet.labelWidth * 72) / 25.4 / 2 : width / 2;
+    const radius = half - inset;
+    const safeEdge = (5 * 72) / 25.4;
+    const availableFromAddress = Math.min(width, radius + half - safeEdge);
     const gap = (i: number) =>
       i > 0 && fields[i].group !== fields[i - 1].group
         ? sender
@@ -373,7 +380,7 @@ export function typeset(
       const compact =
         columns &&
         field.group === 3 &&
-        !field.title &&
+        (!field.title || (front && !row.法人名 && !row.部署名)) &&
         units.reduce((sum, u) => sum + cellHeight(u.text), 0) * field.min >
           primary;
       const lengths = units.map(({ text }) =>
@@ -397,19 +404,24 @@ export function typeset(
               ? { lines: [units], cost: 0 }
               : undefined
             : wrap(units, costs, adjustedLengths, primary / candidate);
-        if (
-          !result ||
-          (!columns &&
-            result.lines.some(
-              (line) =>
-                runs(line, field, candidate).reduce(
-                  (width, run) => width + advance(run.text) * run.size,
-                  0,
-                ) >
-                primary + 0.00001,
-            ))
-        )
-          continue;
+        if (!result) continue;
+        let offCenter = false;
+        if (!columns) {
+          const widths = result.lines.map((line) =>
+            runs(line, field, candidate).reduce(
+              (sum, run) => sum + advance(run.text) * run.size,
+              0,
+            ),
+          );
+          if (widths.some((w) => w > primary + 0.00001)) continue;
+          if (front && field.group === 3 && field.title) {
+            // Reserve matching space opposite a leading title to center the name.
+            const prefix =
+              advance(field.text.slice(0, field.titleEnd)) *
+              roleSize(candidate);
+            offCenter = widths[0] + prefix > 2 * (half - safeEdge);
+          }
+        }
         const pitch =
           // The sender's digits need no CJK ascender or descender space.
           sender && field === zip
@@ -431,6 +443,7 @@ export function typeset(
           compact,
           cost:
             result.cost +
+            (offCenter ? 5 : 0) +
             fitCost -
             enlargement +
             (field.group === 3 && result.lines.length > 1 ? 50 : 0),
@@ -446,14 +459,24 @@ export function typeset(
       primary: number,
       capacity: number,
       columns: boolean,
+      centered = false,
     ) => {
       let states: Plan[] = [{ choices: [], used: 0, cost: 0 }];
       for (let i = start; i < fields.length; i++) {
-        const choices = options(fields[i], primary, columns);
+        const lineLimit =
+          front && !columns && fields[i].group !== recipient
+            ? availableFromAddress
+            : primary;
+        const choices = options(fields[i], lineLimit, columns);
         const combined: Plan[] = [];
         for (const state of states) {
           for (const option of choices) {
-            const used = state.used + option.used + gap(i);
+            // Measure from the first address axis to the recipient block center.
+            const span = centered
+              ? option.used * (fields[i].group === recipient ? 0.5 : 1) -
+                (i === 1 ? option.step / 2 : 0)
+              : option.used;
+            const used = state.used + span + (front && i === 1 ? 0 : gap(i));
             if (used <= capacity)
               combined.push({
                 choices: [...state.choices, option],
@@ -476,12 +499,10 @@ export function typeset(
     let layout: Plan | undefined;
     if (sheet?.postcode) {
       // The front postcode has a dedicated band outside the body.
-      const body = plan(
-        1,
-        vertical ? height : width,
-        vertical ? width : height,
-        vertical,
-      );
+      const body = vertical
+        ? (plan(1, height, radius, true, true) ??
+          plan(1, height, availableFromAddress, true))
+        : plan(1, width, height, false);
       if (!body) return;
       const header = {
         size: zip.base,
@@ -553,13 +574,28 @@ export function typeset(
           -(postcode.top * 72) / 25.4,
           header.size,
         );
+      const middle = x + width / 2;
+      const recipientSpan = choices.reduce(
+        (total, option, i) =>
+          total + (fields[i].group === recipient ? option.used : 0),
+        0,
+      );
+      const breaks = fields.filter(
+        (f, i) => i > 1 && f.group !== fields[i - 1].group,
+      ).length;
       if (!vertical) {
-        let cursor = top - (height - used) / 2;
+        let cursor = postcode ? top : top - (height - used) / 2;
+        const space = postcode
+          ? Math.min(
+              height - used,
+              Math.max(0, height * 0.55 - used + recipientSpan / 2),
+            ) / Math.max(1, breaks)
+          : 0;
         choices.forEach((option, i) => {
           if (postcode && i === 0) {
             return;
           }
-          cursor -= gap(i);
+          if (!postcode || i > 1) cursor -= gap(i) + (gap(i) ? space : 0);
           for (const line of option.lines) {
             const lineRuns = runs(line, fields[i], option.size);
             const slack =
@@ -576,6 +612,28 @@ export function typeset(
                   : fields[i].group === 2
                     ? 0.24
                     : 0);
+            if (postcode) {
+              const field = fields[i];
+              if (field.group === recipient) {
+                const prefix =
+                  field.titleStart === 0 && field.title && line[0].index === 0
+                    ? advance(field.text.slice(0, field.titleEnd)) *
+                      roleSize(option.size)
+                    : 0;
+                left = Math.max(safeEdge, x + (slack - prefix) / 2);
+              } else {
+                const offset =
+                  field.group === 2
+                    ? width * 0.12
+                    : field.field === "住所2"
+                      ? option.size
+                      : 0;
+                left =
+                  middle -
+                  radius +
+                  Math.min(offset, availableFromAddress - width + slack);
+              }
+            }
             for (const run of lineRuns) {
               horizontalLine(
                 run.text,
@@ -592,6 +650,19 @@ export function typeset(
         return;
       }
       let right = x + used + (width - used) * (sender ? 0.5 : 0.66);
+      let space = 0;
+      if (postcode) {
+        right = middle + radius + choices[1].step / 2;
+        const occupied = choices
+          .slice(1)
+          .reduce(
+            (sum, option, i) => sum + option.used + (i ? gap(i + 1) : 0),
+            0,
+          );
+        space =
+          Math.max(0, right - middle - occupied + recipientSpan / 2) /
+          Math.max(1, breaks);
+      }
       if (!postcode)
         horizontalLine(
           zip.text,
@@ -601,7 +672,8 @@ export function typeset(
           sender ? 0.86 : ascent,
         );
       choices.slice(1).forEach((option, offset) => {
-        right -= gap(offset + 1);
+        if (!postcode || offset > 0)
+          right -= gap(offset + 1) + (gap(offset + 1) ? space : 0);
         for (const line of option.lines) {
           const center = right - option.step / 2;
           right -= option.step;
@@ -620,7 +692,11 @@ export function typeset(
           );
           const indent =
             field.group === 3 ? 0.53 : field.group === 2 ? 0.22 : 0;
-          let cursor = top - header.used - spare * indent;
+          const shift =
+            postcode && field.field === "住所2"
+              ? Math.min(spare, option.size)
+              : spare * indent;
+          let cursor = top - header.used - shift;
           for (const { text, em, cell } of cells) {
             const mid = cursor - cell / 2;
             cursor -= cell;

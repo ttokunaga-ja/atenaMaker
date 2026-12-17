@@ -136,6 +136,12 @@ export function sheetFor(settings: Settings) {
           top: Math.max(5, 12 - top),
         },
     sizes,
+    addressInset:
+      envelope === "角形2号" || envelope === "角形A4号"
+        ? 14
+        : envelope === "角形3号"
+          ? 13
+          : Math.max(10, 15 - left),
     bodyTop,
     cancellation,
     contentWidth: back ? bw : fw,

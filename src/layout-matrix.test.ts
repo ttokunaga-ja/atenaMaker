@@ -179,3 +179,92 @@ test.each(["Sans", "Serif"])(
     }
   },
 );
+
+test.each([
+  ["Sans", true],
+  ["Sans", false],
+  ["Serif", true],
+  ["Serif", false],
+] as const)(
+  "front address and recipient have independent anchors (%s, vertical %s)",
+  async (style, vertical) => {
+    const pdf = await PDFDocument.create();
+    pdf.registerFontkit(fontkit);
+    const font = await pdf.embedFont(
+      readFileSync(
+        new URL(`../public/fonts/Noto${style}JP-Regular.ttf`, import.meta.url),
+      ),
+    );
+    const mm = 72 / 25.4;
+    for (const envelope of Object.keys(
+      envelopes,
+    ) as (keyof typeof envelopes)[]) {
+      const sheet = sheetFor({ ...defaults, envelope, vertical });
+      const w = sheet.labelWidth * mm,
+        h = sheet.labelHeight * mm;
+      const width = (sheet.contentWidth - 8) * mm;
+      const page = pdf.addPage([w, h]);
+      const spy = vi.spyOn(page, "drawText");
+      let origin: number[] | undefined;
+      for (const extra of [
+        {},
+        { 氏名: "山田一" },
+        { 住所2: "緑ビル" },
+        { 役職名: "部長" },
+        { 法人名: "株式会社緑", 部署名: "営業部" },
+        { 法人名: "株式会社緑", 氏名: "" },
+      ]) {
+        const row = { ...simple, 住所1: "東京都港区", ...extra };
+        const layout = typeset(
+          row,
+          font,
+          width,
+          (sheet.contentHeight - 8) * mm,
+          vertical,
+          defaults.size,
+          false,
+          sheet,
+        )!;
+        spy.mockClear();
+        layout.draw(page, (w - width) / 2, -sheet.bodyTop * mm);
+        const point = (ch: string) => {
+          const [t, o] = spy.mock.calls.find(([text]) => text.includes(ch))!;
+          const span = font.widthOfTextAtSize(t, o!.size!);
+          return {
+            left: o!.x!,
+            center: o!.x! + span / 2,
+            top: -o!.y! - font.heightAtSize(o!.size!, { descender: false }),
+          };
+        };
+        const a = point("東"),
+          r = point(row.氏名 ? "山" : "株");
+        expect(r.center / mm, envelope + JSON.stringify(extra)).toBeCloseTo(
+          sheet.labelWidth / 2,
+          3,
+        );
+        const start = [(vertical ? a.center : a.left) / mm, a.top / mm];
+        if (origin) {
+          expect(start[0], envelope).toBeCloseTo(origin[0], 3);
+          expect(start[1], envelope).toBeCloseTo(origin[1], 3);
+        } else origin = start;
+        const expectedInset =
+          envelope === "角形3号"
+            ? 13
+            : ["角形2号", "角形A4号"].includes(envelope)
+              ? 14
+              : Math.max(10, 15 - sheet.left);
+        expect(
+          vertical ? sheet.labelWidth - start[0] : start[0],
+          envelope,
+        ).toBeCloseTo(expectedInset);
+        if (row.住所2) {
+          const building = point("緑");
+          expect(building.top).toBeGreaterThan(a.top);
+          if (vertical) expect(building.center).toBeLessThan(a.center);
+          else expect(building.left).toBeGreaterThan(a.left);
+        }
+      }
+      spy.mockRestore();
+    }
+  },
+);
