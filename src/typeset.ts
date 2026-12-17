@@ -694,8 +694,35 @@ export function typeset(
         );
       const middle = x + width / 2;
       const recipientSpan = recipientSpanOf(choices.slice(1));
+      // Spend only unused space so sender spacing never changes the chosen lines.
+      const extra = choices.map(() => 0);
+      let free = (vertical ? width : height) - used;
+      if (sender) {
+        const em = choices[1].size;
+        if (!vertical) {
+          extra[1] = Math.min(free, em * 0.43);
+          free -= extra[1];
+        }
+        const requested = fields.map((field, i) => {
+          if (i < 2) return 0;
+          if (field.field === "住所2") return em * 0.25;
+          return gap(i) ? em * 0.8 : 0;
+        });
+        const ratio = Math.min(
+          1,
+          free /
+            Math.max(
+              1,
+              requested.reduce((a, b) => a + b, 0),
+            ),
+        );
+        requested.forEach((amount, i) => {
+          extra[i] += amount * ratio;
+          free -= amount * ratio;
+        });
+      }
       if (!vertical) {
-        let cursor = postcode ? belowZip : top - (height - used) / 2;
+        let cursor = postcode ? belowZip : top - free / 2;
         const space =
           postcode && !row.姓
             ? Math.min(
@@ -707,7 +734,8 @@ export function typeset(
           if (postcode && i === 0) {
             return;
           }
-          if (!postcode || i > 1) cursor -= gap(i) + (gap(i) ? space : 0);
+          if (!postcode || i > 1)
+            cursor -= gap(i) + extra[i] + (gap(i) ? space : 0);
           if (postcode && fields[i].group === 3) {
             const span = option.used - option.step + fullHeight * option.size;
             cursor = Math.min(cursor, nameCenter + span / 2);
@@ -747,7 +775,7 @@ export function typeset(
         });
         return;
       }
-      let right = x + used + (width - used) * (sender ? 0.5 : 0.66);
+      let right = x + width - free * (sender ? 0.5 : 0.34);
       let space = 0;
       if (postcode) ({ right, space } = columnGeometry(choices.slice(1)));
       if (!postcode)
@@ -760,7 +788,8 @@ export function typeset(
         );
       choices.slice(1).forEach((option, offset) => {
         if (!postcode || offset > 0)
-          right -= gap(offset + 1) + (gap(offset + 1) ? space : 0);
+          right -=
+            gap(offset + 1) + extra[offset + 1] + (gap(offset + 1) ? space : 0);
         for (const line of option.lines) {
           const center = right - option.step / 2;
           right -= option.step;
@@ -825,7 +854,11 @@ export function typeset(
           } else {
             const indent =
               field.group === 3 ? 0.53 : field.group === 2 ? 0.22 : 0;
-            cursor = top - header.used - spare * indent;
+            const separation = sender
+              ? Math.min(spare, choices[1].size * 0.56)
+              : 0;
+            cursor =
+              top - header.used - separation - (spare - separation) * indent;
           }
           for (const { text, em, cell } of cells) {
             const mid = cursor - cell / 2;

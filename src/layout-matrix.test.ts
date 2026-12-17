@@ -463,3 +463,58 @@ test.each(["Sans", "Serif"])(
         }
   },
 );
+
+test.each(["Sans", "Serif"])(
+  "sender postcode leaves visible space above the address in %s",
+  async (style) => {
+    const pdf = await PDFDocument.create();
+    pdf.registerFontkit(fontkit);
+    const bytes = readFileSync(
+      new URL(`../public/fonts/Noto${style}JP-Regular.ttf`, import.meta.url),
+    );
+    const font = await pdf.embedFont(bytes),
+      face = fontkit.create(bytes),
+      mm = 72 / 25.4;
+    const page = pdf.addPage();
+    const spy = vi.spyOn(page, "drawText");
+    for (const envelope of Object.keys(envelopes) as (keyof typeof envelopes)[])
+      for (const vertical of [true, false]) {
+        const s = sheetFor({ ...defaults, envelope, vertical, back: true });
+        const w = (s.contentWidth - 4) * mm,
+          h = (s.contentHeight - 4) * mm;
+        for (const 住所1 of ["東京都", "東京都港区"]) {
+          const layout = typeset(
+            { ...simple, 住所1 },
+            font,
+            w,
+            h,
+            vertical,
+            12,
+            true,
+            s,
+          )!;
+          spy.mockClear();
+          layout.draw(page, 2 * mm, -s.bodyTop * mm);
+          const edge = (ch: string, top: boolean) => {
+            const [t, o] = spy.mock.calls.find(([text]) => text.includes(ch))!;
+            const bounds = Array.from(
+              t,
+              (c) => face.glyphForCodePoint(c.codePointAt(0)!).bbox,
+            );
+            const y = top
+              ? Math.max(...bounds.map((b) => b.maxY))
+              : Math.min(...bounds.map((b) => b.minY));
+            return (-o!.y! - (y * o!.size!) / face.unitsPerEm) / mm;
+          };
+          const gap = edge("東", true) - edge("－", false);
+          const tight =
+            vertical && s.labelHeight <= 35 && 住所1 === "東京都港区";
+          expect(gap, envelope + vertical).toBeGreaterThanOrEqual(
+            tight ? 2.3 : 3,
+          );
+          expect(gap, envelope + vertical).toBeLessThanOrEqual(4.1);
+        }
+      }
+    spy.mockRestore();
+  },
+);
