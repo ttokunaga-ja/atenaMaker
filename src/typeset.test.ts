@@ -313,7 +313,7 @@ test("converts only vertical address numbers and leaves the original row intact"
     expect(text("住所1")).toBe(
       vertical ? "東京都港区十丁目一二―三〇" : r.住所1,
     );
-    expect(text("住所2")).toBe(vertical ? "第2ビル一〇三号室" : r.住所2);
+    expect(text("住所2")).toBe(vertical ? "第二ビル一〇三号室" : r.住所2);
     expect(text("法人名")).toContain("ABC123");
   }
   expect(r.住所1).toContain("10丁目");

@@ -169,6 +169,7 @@ test.each(["Sans", "Serif"])(
                 ? text
                     .replace("2番3号", "二番三号")
                     .replace("12階", "一二階")
+                    .replace("12F", "一二F")
                     .replace("101号室", "一〇一号室")
                     .replace("３－１２－３４", "三―一二―三四")
                 : text;

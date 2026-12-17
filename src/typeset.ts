@@ -14,6 +14,8 @@ const streetNumber =
   /(?:[0-9０-９〇零一二三四五六七八九十百千]+(?:丁目|番地|番|号(?!室))){2,}/gu;
 const kanjiNumber =
   /[〇一二三四五六七八九十]+(?:[―の][〇一二三四五六七八九十]+)*(?:丁目|番地|番|号室|号|階)?/gu;
+const buildingCode =
+  /(?:[a-zA-ZＡ-Ｚａ-ｚ]+[-－]?[〇一二三四五六七八九]+(?:号室)?|[〇一二三四五六七八九]+[a-zA-ZＡ-Ｚａ-ｚ]+)/gu;
 const floorAndRoom =
   /[0-9０-９〇一二三四五六七八九十]+(?:階|[FＦ])[0-9０-９〇一二三四五六七八九十]+(?:号室|号)?/gu;
 const corporateForm =
@@ -118,7 +120,7 @@ function fieldsFor(
   );
   add(
     "住所2",
-    vertical ? verticalAddress(row.住所2, true) : row.住所2,
+    vertical ? verticalAddress(row.住所2) : row.住所2,
     sender ? 9 : sizes.building,
     sender ? 7.5 : 9,
     sender ? 10 : sizes.building + 2,
@@ -205,7 +207,11 @@ function breakCosts(field: Field, units: Unit[]) {
     ...text.matchAll(protectedRuns),
     ...text.matchAll(streetNumber),
     ...(address
-      ? [...text.matchAll(floorAndRoom), ...text.matchAll(kanjiNumber)]
+      ? [
+          ...text.matchAll(floorAndRoom),
+          ...text.matchAll(kanjiNumber),
+          ...text.matchAll(buildingCode),
+        ]
       : []),
     ...forms,
   ].map((match) => [match.index, match.index + match[0].length]);

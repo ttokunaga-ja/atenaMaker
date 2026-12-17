@@ -14,16 +14,17 @@ test.each([
   expect(verticalAddress(text)).toBe(expected),
 );
 test.each([
-  ["第2ビル103号室", "第2ビル一〇三号室"],
+  ["第2ビル103号室", "第二ビル一〇三号室"],
   ["コーポＡ棟１０１", "コーポＡ棟一〇一"],
   ["タワー12階1005号室", "タワー一二階一〇〇五号室"],
-  ["ABC123ビル 12F", "ABC123ビル 12F"],
-  ["B-102", "B-102"],
-  ["A101号室", "A101号室"],
-  ["グラン2020", "グラン2020"],
+  ["ABC123ビル 12F", "ABC一二三ビル 一二F"],
+  ["B-102", "B-一〇二"],
+  ["A101号室", "A一〇一号室"],
+  ["グラン2020", "グラン二〇二〇"],
   ["サンプルタワー007", "サンプルタワー〇〇七"],
+  ["ハイツ２1 Ｂ００７号室", "ハイツ二一 Ｂ〇〇七号室"],
   ["101", "一〇一"],
-  ["オフィス21 3階", "オフィス21 三階"],
-])("preserves building identifiers in %s", (text, expected) =>
-  expect(verticalAddress(text, true)).toBe(expected),
+  ["オフィス21 3階", "オフィス二一 三階"],
+])("converts building numbers in %s", (text, expected) =>
+  expect(verticalAddress(text)).toBe(expected),
 );
