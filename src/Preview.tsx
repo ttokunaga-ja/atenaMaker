@@ -14,7 +14,7 @@ import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { Output } from "./pdf";
 import type { Row } from "./csv";
-import { labelSize, cutPositions, slotAt } from "./sheet";
+import { labelSize, cutPositions } from "./sheet";
 
 GlobalWorkerOptions.workerSrc = worker;
 
@@ -168,7 +168,7 @@ export default function Preview({
     const target = canvas.current;
     if (!source || !target) return;
     const scale = (1.6 * 72) / 25.4;
-    const { x, y } = slotAt(sheet, index % sheet.faces);
+    const { x, y, width, height, rotated } = sheet.slots[index % sheet.faces];
     target.width = envelope
       ? Math.ceil(sheet.labelWidth * scale)
       : source.width;
@@ -177,16 +177,17 @@ export default function Preview({
       : source.height;
     const context = target.getContext("2d");
     if (envelope) {
+      if (rotated) context?.setTransform(0, -1, 1, 0, 0, target.height);
       context?.drawImage(
         source,
         x * scale,
         y * scale,
-        sheet.labelWidth * scale,
-        sheet.labelHeight * scale,
+        width * scale,
+        height * scale,
         0,
         0,
-        target.width,
-        target.height,
+        rotated ? target.height : target.width,
+        rotated ? target.width : target.height,
       );
     } else {
       context?.drawImage(source, 0, 0);
@@ -510,8 +511,7 @@ export default function Preview({
             </Typography>
             <Typography variant="body2" color="text.secondary">
               用紙 {sheet.paperWidth} × {sheet.paperHeight} mm・{sheet.faces}{" "}
-              面（
-              {sheet.columns} 列 × {sheet.rows} 行）・{pageCount} 枚
+              面・{pageCount} 枚
             </Typography>
             {envelope && adjustments && (
               <Typography variant="body2" color="text.secondary">

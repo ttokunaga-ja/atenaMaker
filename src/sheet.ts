@@ -1,3 +1,4 @@
+import { pack, boundaries } from "./packing";
 export const papers = {
   A3: [297, 420],
   A4: [210, 297],
@@ -65,15 +66,13 @@ export function sheetFor(settings: Settings) {
   const top = back
     ? envelopeHeight - bh - (landscape ? 5 : 10)
     : (envelopeHeight - labelHeight) / 2;
-  const margin = settings.edge ? 0 : 16;
-  const columns = Math.floor((paperWidth - margin) / labelWidth);
-  const rows = Math.floor((paperHeight - margin) / labelHeight);
-  const faces = columns * rows;
-  const order = Array.from({ length: faces }, (_, i) => i);
-  const slots =
-    settings.edge && faces
-      ? [...new Set([0, columns - 1, faces - columns, faces - 1, ...order])]
-      : order;
+  const slots = pack(
+    paperWidth,
+    paperHeight,
+    labelWidth,
+    labelHeight,
+    settings.edge,
+  );
   return {
     slots,
     edge: settings.edge,
@@ -90,11 +89,7 @@ export function sheetFor(settings: Settings) {
     vertical,
     left,
     top,
-    columns,
-    rows,
-    faces,
-    originX: (paperWidth - columns * labelWidth) / 2,
-    originY: (paperHeight - rows * labelHeight) / 2,
+    faces: slots.length,
   };
 }
 export type Sheet = ReturnType<typeof sheetFor>;
@@ -107,32 +102,10 @@ export function labelSize(sheet: Sheet) {
   );
 }
 
-// The last column and row absorb the gap before them, leaving two factory edges at each corner.
-export function slotAt(s: Sheet, slot: number) {
-  const index = s.slots[slot];
-  const col = index % s.columns,
-    row = Math.floor(index / s.columns);
-  return {
-    x:
-      s.edge && col > 0 && col === s.columns - 1
-        ? s.paperWidth - s.labelWidth
-        : (s.edge ? 0 : s.originX) + col * s.labelWidth,
-    y:
-      s.edge && row > 0 && row === s.rows - 1
-        ? s.paperHeight - s.labelHeight
-        : (s.edge ? 0 : s.originY) + row * s.labelHeight,
-  };
-}
-
 export function cutPositions(s: Sheet, count: number) {
-  const xs = new Set<number>(),
-    ys = new Set<number>();
-  for (let i = 0; i < count; i++) {
-    const { x, y } = slotAt(s, i);
-    for (const v of [x, x + s.labelWidth])
-      if (v > 0 && v < s.paperWidth) xs.add(v);
-    for (const v of [y, y + s.labelHeight])
-      if (v > 0 && v < s.paperHeight) ys.add(v);
-  }
-  return { x: [...xs].sort((a, b) => a - b), y: [...ys].sort((a, b) => a - b) };
+  const slots = s.slots.slice(0, count);
+  return {
+    x: boundaries(slots, s.paperWidth, true),
+    y: boundaries(slots, s.paperHeight, false),
+  };
 }

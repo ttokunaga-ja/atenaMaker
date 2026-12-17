@@ -158,3 +158,50 @@ test("mixed postal formats are accepted together for PDF export", async ({
   await expect(page.getByText("2 / 2 枚目")).toBeVisible();
   await expect(page.locator("canvas")).toBeVisible();
 });
+
+test("A4 fits three long 3 fronts and restores the upright label in the envelope", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles("public/sample.csv");
+  const label = page
+    .getByLabel("封筒プレビュー", { exact: true })
+    .and(page.locator("canvas"));
+  const bounds = async () =>
+    label.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const pixels = c
+        .getContext("2d")!
+        .getImageData(0, 0, c.width, c.height).data;
+      let left = c.width,
+        top = c.height,
+        right = 0,
+        bottom = 0;
+      for (let y = 8; y < c.height - 8; y++)
+        for (let x = 8; x < c.width - 8; x++) {
+          const i = 4 * (y * c.width + x);
+          if (pixels[i + 3] > 128 && pixels[i] < 128) {
+            left = Math.min(left, x);
+            top = Math.min(top, y);
+            right = Math.max(right, x);
+            bottom = Math.max(bottom, y);
+          }
+        }
+      return [left, top, right, bottom];
+    });
+  await expect(label).toBeVisible();
+  const rotated = await bounds();
+  expect(rotated[2] - rotated[0]).toBeGreaterThan(80);
+  expect(rotated[3] - rotated[1]).toBeGreaterThan(200);
+  await page.getByRole("tab", { name: "用紙配置" }).click();
+  await expect(page.getByText(/1枚あたり最大 3 面/)).toBeVisible();
+  await expect(page.getByText(/縦 0 本・横 2 本/)).toBeVisible();
+  await page.getByLabel("用紙サイズ").selectOption("A3");
+  await expect(page.getByText(/1枚あたり最大 6 面/)).toBeVisible();
+  await page.getByRole("tab", { name: "封筒プレビュー" }).click();
+  await expect(label).toBeVisible();
+  const upright = await bounds();
+  upright.forEach((value, i) =>
+    expect(Math.abs(value - rotated[i])).toBeLessThan(5),
+  );
+});

@@ -146,7 +146,7 @@ test("paper and direction changes update preview and downloaded pages", async ({
   await page.getByRole("button", { name: "横書き" }).click();
   await page.getByText("詳細設定").click();
   for (const [paper, w, h, pages] of [
-    ["A4", 210, 297, 2],
+    ["A4", 210, 297, 1],
     ["A3", 297, 420, 1],
     ["A5", 148, 210, 3],
     ["B5", 182, 257, 3],

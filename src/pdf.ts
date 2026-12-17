@@ -1,10 +1,14 @@
+import {
+  pushGraphicsState,
+  popGraphicsState,
+  concatTransformationMatrix,
+} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PrintScaling, rgb, type PDFPage } from "pdf-lib";
 import { lineOf, type Row } from "./csv";
 import {
   papers,
   sheetFor,
-  slotAt,
   labelSize,
   cutPositions,
   type Settings,
@@ -30,22 +34,18 @@ function guides(page: PDFPage, s: Sheet, count: number) {
     dashArray: [3, 3],
   };
   const cuts = cutPositions(s, count);
-  for (const mm of cuts.x) {
-    const x = mm * pt;
+  for (const { at, from, to } of cuts.x)
     page.drawLine({
-      start: { x, y: 0 },
-      end: { x, y: s.paperHeight * pt },
+      start: { x: at * pt, y: (s.paperHeight - from) * pt },
+      end: { x: at * pt, y: (s.paperHeight - to) * pt },
       ...stroke,
     });
-  }
-  for (const mm of cuts.y) {
-    const y = (s.paperHeight - mm) * pt;
+  for (const { at, from, to } of cuts.y)
     page.drawLine({
-      start: { x: 0, y },
-      end: { x: s.paperWidth * pt, y },
+      start: { x: from * pt, y: (s.paperHeight - at) * pt },
+      end: { x: to * pt, y: (s.paperHeight - at) * pt },
       ...stroke,
     });
-  }
 }
 export async function generate(
   rows: Row[],
@@ -116,16 +116,30 @@ export async function generate(
       if (settings.lines)
         guides(page, sheet, Math.min(sheet.faces, rows.length - index));
     }
-    const { x, y } = slotAt(sheet, slot);
+    const { x, y, rotated } = sheet.slots[slot];
+    // Local origin is the top left of the upright label. Rotate the whole
+    // drawing clockwise on the sheet, including vertical text and punctuation.
+    const left = x * pt,
+      top = (sheet.paperHeight - y) * pt;
+    page!.pushOperators(
+      pushGraphicsState(),
+      rotated
+        ? concatTransformationMatrix(
+            0,
+            -1,
+            1,
+            0,
+            left + sheet.labelHeight * pt,
+            top,
+          )
+        : concatTransformationMatrix(1, 0, 0, 1, left, top),
+    );
     layout.draw(
       page!,
-      (x + (sheet.labelWidth - sheet.contentWidth) / 2 + pad) * pt,
-      (sheet.paperHeight -
-        y -
-        (sheet.labelHeight - sheet.contentHeight) / 2 -
-        pad) *
-        pt,
+      ((sheet.labelWidth - sheet.contentWidth) / 2 + pad) * pt,
+      -((sheet.labelHeight - sheet.contentHeight) / 2 + pad) * pt,
     );
+    page!.pushOperators(popGraphicsState());
     labels.push(layout.metrics);
   }
   return { bytes: await pdf.save({ useObjectStreams: false }), sheet, labels };

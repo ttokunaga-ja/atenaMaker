@@ -33,14 +33,14 @@ function localFonts() {
   });
 }
 
-test("embeds Japanese text on 50 A4 pages for 100 long 3 front labels", async () => {
+test("embeds Japanese text on 34 A4 pages for 100 long 3 front labels", async () => {
   localFonts();
   const { bytes } = await generate(
     Array.from({ length: 100 }, () => row),
     settings,
   );
   const pdf = await PDFDocument.load(bytes);
-  expect(pdf.getPageCount()).toBe(50);
+  expect(pdf.getPageCount()).toBe(34);
   expect(pdf.getPage(0).getWidth()).toBeCloseTo((210 * 72) / 25.4);
   expect(pdf.getPage(0).getHeight()).toBeCloseTo((297 * 72) / 25.4);
   expect(new TextDecoder().decode(bytes)).toContain("/FontFile");
@@ -206,7 +206,7 @@ test("corner guides stop at occupied slots on last page", async () => {
         [line.start.x, line.start.y].map((a) => (a * 25.4) / 72),
       );
     expect(last).toEqual([
-      [expect.closeTo(257 / 3, 6), 0],
+      [expect.closeTo(257 / 3, 6), expect.closeTo(420, 6)],
       [0, expect.closeTo(238, 6)],
     ]);
   } finally {
