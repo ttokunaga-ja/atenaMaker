@@ -1,0 +1,81 @@
+name: Deploy atenaMaker
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps firefox webkit
+      - run: npm run e2e
+      - run: echo "$GITHUB_SHA" > dist/revision.txt
+      - run: node_modules/.bin/cf deploy dist --dry-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: atena-worker
+          path: .cloudflare/output/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.AUTO_DEPLOY == 'true'))
+    environment: production
+    concurrency:
+      group: atena-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: atena-worker
+          path: .cloudflare/output/
+      - name: Check main, artifact revision and only permitted target
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          output=.cloudflare/output/v1/workers
+          test "$(ls -A "$output")" = default
+          test "$(cat "$output/default/assets/revision.txt")" = "$GITHUB_SHA"
+          jq -e '.name == "atena-maker" and .domains == ["atena.takumi-tokunaga.com"] and (.triggers // []) == [] and .workersDev == false and .previewUrls == false and .assets.notFoundHandling == "single-page-application"' "$output/default/worker.config.json"
+      - run: node_modules/.bin/cf deploy --prebuilt
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify HTTPS and deployed assets
+        run: |
+          for _ in {1..30}; do
+            if [ "$(curl -fsS --max-time 10 "https://atena.takumi-tokunaga.com/revision.txt?$GITHUB_SHA")" = "$GITHUB_SHA" ]; then
+              node scripts/verify-production.mjs
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

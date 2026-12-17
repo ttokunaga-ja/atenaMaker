@@ -34,3 +34,12 @@ npm run preview
 - [日本郵便の全国郵便番号データ](https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html)（2026年11月30日版、通常住所）。更新時は公式ZIPと掲載日を指定して `python3 scripts/generate-postal.py /path/to/utf_ken_all.zip YYYY-MM-DD` を実行し、辞書テストとビルドを再実行します。事業所個別番号など辞書にない住所は手入力できます。
 - [Noto Sans JP](https://github.com/google/fonts/tree/main/ofl/notosansjp) と [Noto Serif JP](https://github.com/google/fonts/tree/main/ofl/notoserifjp) の標準ウェイト。ライセンスは public/fonts/OFL-*.txt に同梱しています。日本語の欠落を避けるためPDFに選択した書体を丸ごと埋め込みます。
 - 依存ライブラリのライセンス一覧はビルド時に `dist/third-party-licenses.txt` に生成します。フォントのライセンスとともに利用規約から参照できます。
+
+## 本番配信
+
+[宛名PDF](https://atena.takumi-tokunaga.com/) と [CSV作成](https://atena.takumi-tokunaga.com/csv) は Worker `atena-maker` の Static Assets で配信します。配信元は `dist/` のみです。カスタムドメインのDNSと証明書はCloudflareが管理します。トップとCSV作成の末尾には空の広告配置領域だけがあり、広告や解析用のスクリプトは読み込みません。
+
+- 初回および手動配信は `gh workflow run deploy.yml --ref main` で開始し、`gh run watch <実行ID> --exit-status` で確認します。
+- リポジトリ変数 `AUTO_DEPLOY` が `true` の間は main への Push でも配信します。PR は検証のみです。production 環境の対象は main に限定し、`CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` を設定します。
+- Node.js 26 と lockfile でテスト・ビルドした成果物を固定版 cf でパッケージ化します。配信直前に main の最新SHA、成果物、対象ホストを照合し、配信後に公開ファイルの内容と MIME を検証します。
+- 更新を止めるには `gh variable set AUTO_DEPLOY --body false` を実行します。更新後に問題があれば不具合のある変更を revert し、ローカル検証後に main から手動配信します。初回公開を取り消す場合はこの Worker に今回追加したカスタムドメインだけを解除します。ゾーンの証明書や他サービスの DNS は変更しません。
