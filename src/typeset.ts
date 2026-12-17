@@ -1,6 +1,7 @@
 import { namePoints, standardSizes, type Sheet } from "./sheet";
 import { degrees, type PDFFont, type PDFPage } from "pdf-lib";
-import { honorific, normalizeZip, type Row } from "./csv";
+import { verticalAddress } from "./address";
+import { personName, honorific, normalizeZip, type Row } from "./csv";
 
 const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
 const words = new Intl.Segmenter("ja", { granularity: "word" });
@@ -11,7 +12,10 @@ const sideways = /^[ーｰ―‐–—−－〜～…（）()「」『』【】�
 const numeric = /^[0-9０-９]+$/u;
 const streetNumber =
   /(?:[0-9０-９〇零一二三四五六七八九十百千]+(?:丁目|番地|番|号(?!室))){2,}/gu;
-const floorAndRoom = /[0-9０-９]+(?:階|[FＦ])[0-9０-９]+(?:号室|号)?/gu;
+const kanjiNumber =
+  /[〇一二三四五六七八九十]+(?:[―の][〇一二三四五六七八九十]+)*(?:丁目|番地|番|号室|号|階)?/gu;
+const floorAndRoom =
+  /[0-9０-９〇一二三四五六七八九十]+(?:階|[FＦ])[0-9０-９〇一二三四五六七八九十]+(?:号室|号)?/gu;
 const corporateForm =
   /株式会社|有限会社|合同会社|合資会社|合名会社|(?:一般|公益)(?:社団|財団)法人|特定非営利活動法人|[（(][株有同][）)]|㈱|㈲/gu;
 const parenthesized = /（[^（）]+）|\([^()]+\)/gu;
@@ -53,6 +57,7 @@ function fieldsFor(
   organization: boolean,
   sender: boolean,
   sizes: typeof standardSizes,
+  vertical: boolean,
 ): Field[] {
   const suffix = sender ? "" : honorific(row);
   const fields: Field[] = [];
@@ -97,7 +102,7 @@ function fieldsFor(
   );
   add(
     "住所1",
-    row.住所1,
+    vertical ? verticalAddress(row.住所1) : row.住所1,
     sender ? 10 : sizes.address,
     sender ? 8 : 10,
     sender ? 11 : sizes.address + 2,
@@ -105,7 +110,7 @@ function fieldsFor(
   );
   add(
     "住所2",
-    row.住所2,
+    vertical ? verticalAddress(row.住所2, true) : row.住所2,
     sender ? 9 : sizes.building,
     sender ? 7.5 : 9,
     sender ? 10 : sizes.building + 2,
@@ -119,7 +124,7 @@ function fieldsFor(
     sender ? 12 : sizes.company + 2,
     2,
     !organization || row.部署名 ? "" : row.役職名,
-    row.氏名 || row.部署名 ? "" : suffix,
+    row.姓 || row.部署名 ? "" : suffix,
   );
   add(
     "部署名",
@@ -129,11 +134,11 @@ function fieldsFor(
     sender ? 10 : sizes.department + 2,
     2,
     organization ? row.役職名 : "",
-    row.氏名 ? "" : suffix,
+    row.姓 ? "" : suffix,
   );
   add(
     "氏名",
-    row.氏名,
+    personName(row, /^[a-zA-Z]/u.test(row.姓) ? " " : "　"),
     nameSize,
     sender ? 9 : Math.min(14, nameSize),
     sender ? 13 : Math.max(sizes.name + 2, nameSize + 3),
@@ -183,7 +188,9 @@ function breakCosts(field: Field, units: Unit[]) {
   const protectedRanges = [
     ...text.matchAll(protectedRuns),
     ...text.matchAll(streetNumber),
-    ...(address ? text.matchAll(floorAndRoom) : []),
+    ...(address
+      ? [...text.matchAll(floorAndRoom), ...text.matchAll(kanjiNumber)]
+      : []),
     ...forms,
   ].map((match) => [match.index, match.index + match[0].length]);
   if (field.title) {
@@ -331,10 +338,11 @@ export function typeset(
       organization,
       sender,
       sizes,
+      vertical,
     );
     const zip = fields[0];
     const front = !!sheet?.postcode;
-    const recipient = row.氏名 ? 3 : 2;
+    const recipient = row.姓 ? 3 : 2;
     const inset = sheet ? (sheet.addressInset * 72) / 25.4 : 0;
     const half = sheet ? (sheet.labelWidth * 72) / 25.4 / 2 : width / 2;
     const radius = half - inset;
@@ -365,7 +373,7 @@ export function typeset(
         return text.trim()
           ? Math.max(1.06, numeric.test(text) ? 0 : advance(text))
           : 0.25;
-      if (!text.trim()) return 0.46;
+      if (!text.trim()) return 0.55;
       return Math.max(1.05, fullHeight, numeric.test(text) ? 0 : advance(text));
     };
     const options = (
@@ -574,6 +582,22 @@ export function typeset(
           -(postcode.top * 72) / 25.4,
           header.size,
         );
+      // Coordinates are local to the upright label, with y decreasing downwards.
+      const mm = 72 / 25.4;
+      const belowZip = postcode
+        ? -postcode.top * mm - fullHeight * header.size - sizes.address
+        : top;
+      const clearTop = (left: number, right: number) => {
+        if (!sheet || !postcode) return top;
+        const landscape = sheet.envelopeWidth > sheet.envelopeHeight;
+        const intersects = landscape
+          ? right >
+            (sheet.envelopeWidth - sheet.left - sheet.cancellation.width) * mm
+          : left < (sheet.cancellation.width - sheet.left) * mm;
+        return intersects
+          ? Math.min(belowZip, (sheet.top - sheet.cancellation.height) * mm)
+          : belowZip;
+      };
       const middle = x + width / 2;
       const recipientSpan = choices.reduce(
         (total, option, i) =>
@@ -584,7 +608,7 @@ export function typeset(
         (f, i) => i > 1 && f.group !== fields[i - 1].group,
       ).length;
       if (!vertical) {
-        let cursor = postcode ? top : top - (height - used) / 2;
+        let cursor = postcode ? belowZip : top - (height - used) / 2;
         const space = postcode
           ? Math.min(
               height - used,
@@ -634,6 +658,8 @@ export function typeset(
                   Math.min(offset, availableFromAddress - width + slack);
               }
             }
+            if (postcode)
+              cursor = Math.min(cursor, clearTop(left, left + width - slack));
             for (const run of lineRuns) {
               horizontalLine(
                 run.text,
@@ -690,13 +716,38 @@ export function typeset(
               header.used -
               cells.reduce((sum, item) => sum + item.cell, 0),
           );
-          const indent =
-            field.group === 3 ? 0.53 : field.group === 2 ? 0.22 : 0;
-          const shift =
-            postcode && field.field === "住所2"
-              ? Math.min(spare, option.size)
-              : spare * indent;
-          let cursor = top - header.used - shift;
+          let cursor: number;
+          if (postcode) {
+            const edge = clearTop(
+              center - option.step / 2,
+              center + option.step / 2,
+            );
+            const indent =
+              field.field === "住所1"
+                ? 0
+                : field.field === "部署名"
+                  ? 2
+                  : field.field === "氏名"
+                    ? field.title
+                      ? 2
+                      : row.法人名
+                        ? 3
+                        : 1.5
+                    : 1;
+            const addressTop = clearTop(
+              middle + radius - choices[1].step / 2,
+              middle + radius + choices[1].step / 2,
+            );
+            // Keep each column inside the bottom margin even on short envelopes.
+            cursor = Math.max(
+              top - spare,
+              Math.min(edge, addressTop - indent * sizes.address),
+            );
+          } else {
+            const indent =
+              field.group === 3 ? 0.53 : field.group === 2 ? 0.22 : 0;
+            cursor = top - header.used - spare * indent;
+          }
           for (const { text, em, cell } of cells) {
             const mid = cursor - cell / 2;
             cursor -= cell;
@@ -730,8 +781,8 @@ export function typeset(
     }
     return { draw, metrics, cost: layout.cost };
   }
-  const normal = compose(!row.氏名);
-  if (!row.氏名 || !row.役職名 || !(row.部署名 || row.法人名)) return normal;
+  const normal = compose(!row.姓);
+  if (!row.姓 || !row.役職名 || !(row.部署名 || row.法人名)) return normal;
   const name = normal?.metrics.find((m) => m.field === "氏名");
   if (name && name.lines.length === 1 && name.size >= name.base) return normal;
   const moved = compose(true);

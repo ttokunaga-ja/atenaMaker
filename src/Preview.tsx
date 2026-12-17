@@ -13,7 +13,7 @@ import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { Output } from "./pdf";
-import type { Row } from "./csv";
+import { personName, type Row } from "./csv";
 import { labelSize, cutPositions, stamp } from "./sheet";
 
 GlobalWorkerOptions.workerSrc = worker;
@@ -485,7 +485,7 @@ export default function Preview({
                   {row.法人名 && (
                     <Typography variant="body2">{row.法人名}</Typography>
                   )}
-                  <strong>{row.氏名 || row.部署名}</strong>
+                  <strong>{personName(row) || row.部署名}</strong>
                 </Stack>
               </Button>
             ))}

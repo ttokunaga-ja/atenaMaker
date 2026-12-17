@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   empty,
+  personName,
   errors,
   exportCsv,
   hasHonorific,
@@ -52,7 +53,7 @@ const blankAddress: Address = ["", "", ""];
 
 function kindOf(row: Row): Kind {
   if (!row.法人名) return "個人";
-  return row.氏名 ? "法人担当者" : "法人";
+  return row.姓 ? "法人担当者" : "法人";
 }
 
 function cleanPostal(input: HTMLInputElement) {
@@ -134,7 +135,7 @@ export default function Builder() {
   const showTitle =
     company &&
     (person ||
-      (editing !== null && !!rows[editing]?.役職名 && !rows[editing]?.氏名));
+      (editing !== null && !!rows[editing]?.役職名 && !rows[editing]?.姓));
   function confirmAction(
     message: string,
     label: string,
@@ -273,14 +274,16 @@ export default function Builder() {
       法人名: company ? draft.法人名.trim() : "",
       部署名: company ? draft.部署名.trim() : "",
       役職名: showTitle ? draft.役職名.trim() : "",
-      氏名: person ? draft.氏名.trim() : "",
+      姓: person ? draft.姓.trim() : "",
+      名: person ? draft.名.trim() : "",
       敬称: draft.敬称.trim(),
     };
     const problems = errors(row);
     if (!wholeAddress && (!address[0].trim() || !address[1].trim()))
       problems.push("都道府県と市区町村を入力してください。");
     if (company && !row.法人名) problems.push("法人名を入力してください。");
-    if (person && !row.氏名) problems.push("氏名を入力してください。");
+    if (person && row.法人名 && !row.姓 && !row.名)
+      problems.push("姓を入力してください。");
     setMessages(problems);
     if (problems.length) return;
     updateRows(
@@ -390,7 +393,8 @@ export default function Builder() {
         row.法人名,
         row.部署名,
         row.役職名,
-        row.氏名,
+        row.姓,
+        row.名,
       ].map((part) => part.trim()),
     );
     const duplicate = seen.has(key);
@@ -648,7 +652,8 @@ export default function Builder() {
               </Stack>
             )}
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              {person && field("氏名", "氏名", true)}
+              {person && field("姓", "姓", true)}
+              {person && field("名", "名")}
               {field("敬称", "敬称（任意）")}
             </Stack>
             {hasHonorific(draft) && (
@@ -824,9 +829,9 @@ export default function Builder() {
                     >
                       <Box>
                         <Typography component="strong" fontWeight={700}>
-                          {row.氏名 || row.法人名 || "名前未入力"}
+                          {personName(row) || row.法人名 || "名前未入力"}
                         </Typography>
-                        {row.氏名 && row.法人名 && (
+                        {row.姓 && row.法人名 && (
                           <Typography variant="body2">{row.法人名}</Typography>
                         )}
                         {(row.部署名 || row.役職名) && (

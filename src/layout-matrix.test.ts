@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument } from "pdf-lib";
 import { expect, test, vi } from "vitest";
-import { empty } from "./csv";
+import { empty, personName } from "./csv";
 import { defaults, sheetFor, envelopes } from "./sheet";
 import { typeset } from "./typeset";
 
@@ -10,7 +10,8 @@ const simple = {
   ...empty(),
   郵便番号: "0123456",
   住所1: "東京都千代田区丸の内一丁目2番3号",
-  氏名: "山田 太郎",
+  姓: "山田",
+  名: "太郎",
 };
 const corp = {
   ...simple,
@@ -22,7 +23,7 @@ const corp = {
 const examples = {
   simple,
   corp,
-  organization: { ...corp, 氏名: "", 役職名: "" },
+  organization: { ...corp, 姓: "", 名: "", 役職名: "" },
   english: { ...simple, 住所2: "ABC Tower 12F" },
   long: {
     ...corp,
@@ -34,7 +35,8 @@ const examples = {
   kana: {
     ...simple,
     住所2: "コーポ（南館）３－１２－３４",
-    氏名: "サンプル 花子",
+    姓: "サンプル",
+    名: "花子",
   },
 };
 const compact = (s: string) => s.replace(/\s/g, "");
@@ -98,6 +100,27 @@ test.each(["Sans", "Serif"])(
           );
           if (sheet.postcode)
             expect(end).toBeCloseTo(sheet.postcode.right * unit);
+          if (!back) {
+            for (const [text, draw] of spy.mock.calls) {
+              const x = sheet.left + draw!.x! / unit;
+              const end = x + font.widthOfTextAtSize(text, draw!.size!) / unit;
+              const top =
+                sheet.top -
+                (draw!.y! +
+                  font.heightAtSize(draw!.size!, { descender: false })) /
+                  unit;
+              if (top < sheet.cancellation.height - 0.001) {
+                if (sheet.envelopeWidth > sheet.envelopeHeight)
+                  expect(end, name + text).toBeLessThanOrEqual(
+                    sheet.envelopeWidth - sheet.cancellation.width + 0.001,
+                  );
+                else
+                  expect(x, name + text).toBeGreaterThanOrEqual(
+                    sheet.cancellation.width - 0.001,
+                  );
+              }
+            }
+          }
           spy.mockRestore();
           for (const [key, r] of Object.entries(examples)) {
             const row = r;
@@ -141,16 +164,24 @@ test.each(["Sans", "Serif"])(
               }
             }
             const lines = layout.metrics.flatMap((m) => m.lines);
-            const suffix = back ? "" : row.氏名 ? "様" : "御中";
+            const expectedAddress = (text: string) =>
+              vertical
+                ? text
+                    .replace("2番3号", "二番三号")
+                    .replace("12階", "一二階")
+                    .replace("101号室", "一〇一号室")
+                    .replace("３－１２－３４", "三―一二―三四")
+                : text;
+            const suffix = back ? "" : personName(row) ? "様" : "御中";
             expect(compact(lines.join("")), label).toBe(
               compact(
                 "０１２－３４５６" +
-                  row.住所1 +
-                  row.住所2 +
+                  expectedAddress(row.住所1) +
+                  expectedAddress(row.住所2) +
                   row.法人名 +
                   row.部署名 +
                   row.役職名 +
-                  row.氏名 +
+                  personName(row) +
                   suffix,
               ),
             );
@@ -163,14 +194,14 @@ test.each(["Sans", "Serif"])(
             ]) {
               if (Object.values(row).some((v) => v.includes(unit)))
                 expect(
-                  lines.some((line) => line.includes(unit)),
+                  lines.some((line) => line.includes(expectedAddress(unit))),
                   label + unit,
                 ).toBe(true);
             }
             if (suffix) expect(lines.at(-1)?.trim(), label).not.toBe(suffix);
-            if (row.氏名) {
+            if (personName(row)) {
               expect(
-                lines.some((l) => l.includes(row.氏名)),
+                lines.some((l) => l.includes(personName(row, "　"))),
                 label,
               ).toBe(true);
             }
@@ -208,11 +239,11 @@ test.each([
       let origin: number[] | undefined;
       for (const extra of [
         {},
-        { 氏名: "山田一" },
+        { 姓: "山田", 名: "一" },
         { 住所2: "緑ビル" },
         { 役職名: "部長" },
         { 法人名: "株式会社緑", 部署名: "営業部" },
-        { 法人名: "株式会社緑", 氏名: "" },
+        { 法人名: "株式会社緑", 姓: "", 名: "" },
       ]) {
         const row = { ...simple, 住所1: "東京都港区", ...extra };
         const layout = typeset(
@@ -237,7 +268,7 @@ test.each([
           };
         };
         const a = point("東"),
-          r = point(row.氏名 ? "山" : "株");
+          r = point(personName(row) ? "山" : "株");
         expect(r.center / mm, envelope + JSON.stringify(extra)).toBeCloseTo(
           sheet.labelWidth / 2,
           3,
@@ -268,3 +299,43 @@ test.each([
     }
   },
 );
+
+test("the address starts below the postcode without reserving the stamp height on the right", async () => {
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  const font = await pdf.embedFont(
+    readFileSync(
+      new URL("../public/fonts/NotoSansJP-Regular.ttf", import.meta.url),
+    ),
+  );
+  for (const envelope of Object.keys(envelopes) as (keyof typeof envelopes)[]) {
+    const s = sheetFor({ ...defaults, envelope });
+    const mm = 72 / 25.4,
+      w = (s.contentWidth - 8) * mm,
+      h = (s.contentHeight - 8) * mm;
+    const page = pdf.addPage([s.labelWidth * mm, s.labelHeight * mm]);
+    const spy = vi.spyOn(page, "drawText");
+    typeset(
+      { ...simple, 住所1: "東京都港区" },
+      font,
+      w,
+      h,
+      true,
+      defaults.size,
+      false,
+      s,
+    )!.draw(page, (s.labelWidth * mm - w) / 2, -s.bodyTop * mm);
+    const y = (char: string) => {
+      const pos = spy.mock.calls.find(([t]) => t === char)![1]!;
+      return -pos.y! - font.heightAtSize(pos.size!, { descender: false });
+    };
+    const top = y("東");
+    const gap = top - s.postcode!.top * mm - font.heightAtSize(s.sizes.zip);
+    if (s.envelopeWidth < s.envelopeHeight) {
+      expect(gap, envelope).toBeCloseTo(s.sizes.address, 1);
+      expect(y("山") - top, envelope).toBeCloseTo(s.sizes.address * 1.5, 1);
+    } else
+      expect(top / mm + s.top, envelope).toBeGreaterThanOrEqual(35 - 0.001);
+    spy.mockRestore();
+  }
+});

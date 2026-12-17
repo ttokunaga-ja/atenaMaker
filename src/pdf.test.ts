@@ -12,7 +12,8 @@ const row: Row = {
   法人名: "",
   部署名: "",
   役職名: "",
-  氏名: "山田太郎",
+  姓: "山田",
+  名: "太郎",
   敬称: "",
 };
 const settings = {
@@ -49,7 +50,7 @@ test("embeds Japanese text on 34 A4 pages for 100 long 3 front labels", async ()
 test("rejects an unsupported character with the label number", async () => {
   localFonts();
   await expect(
-    generate([row, { ...row, 氏名: "\u{10FFFF}" }], settings),
+    generate([row, { ...row, 姓: "\u{10FFFF}" }], settings),
   ).rejects.toThrow(/2.*文字/);
 });
 
@@ -120,7 +121,8 @@ test("keeps a short department and its honorific together on A5", async () => {
           住所2: "",
           法人名: "株式会社サンプル",
           部署名: "営業部",
-          氏名: "",
+          姓: "",
+          名: "",
         },
       ],
       { ...settings, paper: "A5", envelope: "長形4号", vertical: true },
@@ -154,13 +156,15 @@ test("never isolates the job title or splits a street number or room number", as
     );
     const lines = spy.mock.calls.map(([text]) => text);
     const role = spy.mock.calls.find(([text]) => text.trim() === "部長")!;
-    const person = spy.mock.calls.find(([text]) => text.includes("山田太郎"))!;
+    const person = spy.mock.calls.find(([text]) =>
+      text.includes("山田　太郎"),
+    )!;
     expect(role[1]!.y).toBeCloseTo(person[1]!.y!);
     expect(role[1]!.x).toBeLessThan(person[1]!.x!);
     expect(lines.some((line) => line.includes("一丁目2番3号"))).toBe(true);
     expect(lines.some((line) => line.includes("101号室"))).toBe(true);
     expect(
-      lines.some((line) => line.replaceAll("　", "").includes("山田太郎様")),
+      lines.some((line) => line.replace(/\s/g, "").includes("山田太郎様")),
     ).toBe(true);
   } finally {
     spy.mockRestore();

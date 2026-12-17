@@ -4,7 +4,7 @@ async function drop(target: Locator, name: string) {
   await target.evaluate((el, name) => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(
-      new File(["郵便番号,住所1,氏名\n0123456,見本町,見本太郎"], name, {
+      new File(["郵便番号,住所1,姓,名\n0123456,見本町,見本,太郎"], name, {
         type: "text/csv",
       }),
     );

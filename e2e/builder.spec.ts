@@ -10,7 +10,8 @@ test("manual entry without a street number registers in one click", async ({
     route.fulfill({ json: { date: "2026-01", addresses: {} } }),
   );
   await page.goto("/csv");
-  await page.getByLabel("氏名").fill("見本花子");
+  await page.getByLabel("姓").fill("見本");
+  await page.getByLabel("名", { exact: true }).fill("花子");
   await page
     .getByRole("combobox", { name: "郵便番号" })
     .pressSequentially("0000000");
@@ -28,14 +29,14 @@ test("manual entry without a street number registers in one click", async ({
 test("reimports and edits each address input type without losing address or organization data", async ({
   page,
 }) => {
-  const header = "郵便番号,住所1,住所2,法人名,部署名,役職名,氏名,敬称";
+  const header = "郵便番号,住所1,住所2,法人名,部署名,役職名,姓,名,敬称";
   const company =
-    "100-0001,東京都千代田区千代田1-2-3,見本ビル3F,見本商事,総務部,,,御中";
+    "100-0001,東京都千代田区千代田1-2-3,見本ビル3F,見本商事,総務部,,,,御中";
   const contact =
-    "100-0002,東京都千代田区皇居外苑2-3-4,第二ビル,見本工業,営業部,部長,見本花子,様";
+    "100-0002,東京都千代田区皇居外苑2-3-4,第二ビル,見本工業,営業部,部長,見本,花子,様";
   const anotherContact =
-    "100-0003,東京都千代田区一ツ橋3-4-5,送付ビル,見本企画,管理部,課長,差出太郎,";
-  const individual = "100-0004,東京都千代田区大手町4-5-6,見本荘,,,,差出花子,";
+    "100-0003,東京都千代田区一ツ橋3-4-5,送付ビル,見本企画,管理部,課長,差出,太郎,";
+  const individual = "100-0004,東京都千代田区大手町4-5-6,見本荘,,,,差出,花子,";
   await page.goto("/csv");
   await page.locator('input[type="file"]').setInputFiles({
     name: "saved.csv",
@@ -79,7 +80,8 @@ test("reimports and edits each address input type without losing address or orga
   await expect(
     kind.getByRole("button", { name: "個人", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("氏名")).toHaveValue("差出花子");
+  await expect(page.getByLabel("姓")).toHaveValue("差出");
+  await expect(page.getByLabel("名", { exact: true })).toHaveValue("花子");
   await apply.click();
 
   const download = page.waitForEvent("download");
@@ -151,7 +153,8 @@ test("normalizes pasted address fields and preserves Japanese text on save and e
   await expect(page.getByLabel("番地")).toHaveValue("1-2-3");
   await page.getByLabel("建物名").fill("コーポＡ棟１０１号室");
   await expect(page.getByLabel("建物名")).toHaveValue("コーポA棟101号室");
-  await page.getByLabel("氏名").fill("山田 Ａ");
+  await page.getByLabel("姓").fill("山田");
+  await page.getByLabel("名", { exact: true }).fill("Ａ");
   await page.getByText("一覧に追加").click();
   await page.getByRole("button", { name: "編集" }).click();
   await expect(zip).toHaveValue("0123456");
@@ -163,7 +166,7 @@ test("normalizes pasted address fields and preserves Japanese text on save and e
   const file = page.waitForEvent("download");
   await page.getByText("CSVを保存").click();
   expect(await readFile(await (await file).path(), "utf8")).toContain(
-    "0123456,北海道見本市第3町2-3,コーポA棟101号室,,,,山田 Ａ,",
+    "0123456,北海道見本市第3町2-3,コーポA棟101号室,,,,山田,Ａ,",
   );
 });
 
@@ -329,7 +332,8 @@ test("list entry and drag ordering preserve the edited address", async ({
   await page.locator("input[type=file]").setInputFiles("public/sample.csv");
   const items = page.locator("ol li");
   await items.last().getByLabel("編集").click();
-  await page.getByLabel("氏名").fill("変更 花子");
+  await page.getByLabel("姓").fill("変更");
+  await page.getByLabel("名", { exact: true }).fill("花子");
   await page
     .locator("ol")
     .evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -346,7 +350,7 @@ test("list entry and drag ordering preserve the edited address", async ({
   const download = page.waitForEvent("download");
   await page.getByText("CSVを保存").click();
   const csv = await readFile(await (await download).path(), "utf8");
-  expect(csv.split(/\r?\n/)[2]).toContain("山田 太郎");
+  expect(csv.split(/\r?\n/)[2]).toContain("山田,太郎");
 });
 
 test("postal suggestions narrow to five distinct codes and support keyboard and pointer selection", async ({
@@ -531,4 +535,23 @@ test("a delayed CSV import cannot reset a street number typed after opening it",
   );
   await expect(page.getByLabel("番地")).toHaveValue("12-3");
   await expect(page.locator("ol li")).toHaveCount(0);
+});
+
+test("both tools reject a combined name column without dropping the contact", async ({
+  page,
+}) => {
+  for (const route of ["/", "/csv"]) {
+    await page.goto(route);
+    await page.locator("input[type=file]").setInputFiles({
+      name: "old.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "郵便番号,住所1,法人名,氏名\n0123456,東京都,見本会社,見本太郎",
+      ),
+    });
+    await expect(page.getByText(/「姓」「名」の2列/).first()).toBeVisible();
+    await expect(page.locator(route === "/" ? "canvas" : "ol li")).toHaveCount(
+      0,
+    );
+  }
 });

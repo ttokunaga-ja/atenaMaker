@@ -6,7 +6,8 @@ const columns = [
   "法人名",
   "部署名",
   "役職名",
-  "氏名",
+  "姓",
+  "名",
   "敬称",
 ] as const;
 export type Row = Record<(typeof columns)[number], string>;
@@ -17,9 +18,15 @@ export const empty = (): Row => ({
   法人名: "",
   部署名: "",
   役職名: "",
-  氏名: "",
+  姓: "",
+  名: "",
   敬称: "",
 });
+export const personName = (r: Row, separator = " ") =>
+  [r.姓, r.名]
+    .map((s) => s.trim().replace(/[ 　]+/gu, " "))
+    .filter(Boolean)
+    .join(separator);
 const halfWidth = (s: string) =>
   s.replace(/[０-９Ａ-Ｚａ-ｚ]/gu, (c) =>
     String.fromCharCode(c.charCodeAt(0) - 0xfee0),
@@ -38,23 +45,24 @@ export const normalizeAddress = (s: string) =>
   );
 const honorificSuffix = /(様|御中|殿|先生)$/u;
 export const hasHonorific = (r: Row) =>
-  [r.氏名, r.部署名, r.法人名].some((value) =>
+  [personName(r), r.部署名, r.法人名].some((value) =>
     honorificSuffix.test(value.trim()),
   );
 
 export function honorific(r: Row) {
-  if (honorificSuffix.test(r.氏名 || r.部署名 || r.法人名)) return "";
-  return r.敬称 || (r.氏名 ? "様" : "御中");
+  if (honorificSuffix.test(personName(r) || r.部署名 || r.法人名)) return "";
+  return r.敬称 || (r.姓 ? "様" : "御中");
 }
 export function errors(r: Row) {
   const issues: string[] = [];
   if (!/^\d{7}$/.test(normalizeZip(r.郵便番号)))
     issues.push("郵便番号は7桁で入力してください");
   if (!r.住所1.trim()) issues.push("住所1が必要です");
-  if (!r.氏名.trim() && !r.法人名.trim())
-    issues.push("氏名または法人名が必要です");
+  if (r.名.trim() && !r.姓.trim())
+    issues.push("名を入力する場合は姓が必要です");
+  if (!r.姓.trim() && !r.法人名.trim()) issues.push("姓または法人名が必要です");
   if (
-    r.氏名 &&
+    r.姓 &&
     (r.敬称 === "御中" || /御中$/.test(r.法人名) || /御中$/.test(r.部署名))
   )
     issues.push("個人宛に御中は使えません");
@@ -80,13 +88,15 @@ export async function readCsv(file: File) {
   if (parsed.errors.length) throw Error("CSVの引用符を確認してください");
   const [first, ...data] = parsed.data;
   const keys = first?.map((k) => k.trim()) ?? [];
+  if (keys.includes("氏名"))
+    throw Error("CSVの「氏名」列を「姓」「名」の2列に分けてください");
   if (
     !keys.includes("郵便番号") ||
     !keys.includes("住所1") ||
-    !(keys.includes("氏名") || keys.includes("法人名"))
+    !(keys.includes("姓") || keys.includes("法人名"))
   )
     throw Error(
-      "先頭行に「郵便番号」「住所1」と「氏名」または「法人名」が必要です",
+      "先頭行に「郵便番号」「住所1」と「姓」または「法人名」が必要です",
     );
   if (columns.some((c) => keys.indexOf(c) !== keys.lastIndexOf(c)))
     throw Error("列名が重複しています");

@@ -20,7 +20,14 @@ import printArt from "./workflow/print.webp";
 import cutArt from "./workflow/cut.webp";
 import pasteArt from "./workflow/paste.webp";
 import { useState, useEffectEvent, useEffect, useRef, useMemo } from "react";
-import { readCsv, errors, hasHonorific, lineOf, type Row } from "./csv";
+import {
+  personName,
+  readCsv,
+  errors,
+  hasHonorific,
+  lineOf,
+  type Row,
+} from "./csv";
 import { generate, type Output } from "./pdf";
 import {
   defaults,
@@ -608,7 +615,7 @@ export default function Print() {
               }
               label={
                 <>
-                  {lineOf(r)}行目　{r.氏名 || r.法人名}
+                  {lineOf(r)}行目　{personName(r) || r.法人名}
                   {issues[i].length > 0 && (
                     <Typography component="span" color="error.main">
                       {" "}

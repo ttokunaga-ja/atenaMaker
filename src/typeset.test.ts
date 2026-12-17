@@ -17,7 +17,8 @@ const sample = {
   法人名: "株式会社丸の内テクノロジー",
   部署名: "研究開発部",
   役職名: "代表取締役",
-  氏名: "山田 太郎",
+  姓: "山田",
+  名: "太郎",
 };
 
 beforeAll(async () => {
@@ -49,7 +50,9 @@ test.each([false, true])(
     expect(
       metrics
         .find((m) => m.field === "住所1")
-        ?.lines.some((line) => line.includes("12-34-56")),
+        ?.lines.some((line) =>
+          line.includes(vertical ? "一二―三四―五六" : "12-34-56"),
+        ),
     ).toBe(true);
     expect(
       metrics.find((m) => m.field.includes("氏名"))?.lines.at(-1),
@@ -91,7 +94,8 @@ test("expands a short name and explicitly rejects text that cannot fit", () => {
     ...empty(),
     郵便番号: sample.郵便番号,
     住所1: "東京都",
-    氏名: "山田太郎",
+    姓: "山田",
+    名: "太郎",
   };
   expect(
     typeset(row, font, 240, 160, false, 20)?.metrics.find(
@@ -109,7 +113,8 @@ test("keeps the zip horizontal and draws vertical numbers and punctuation in rea
     郵便番号: sample.郵便番号,
     住所1: "東京都丸の内12-34",
     住所2: "センター（本館）、別棟",
-    氏名: "山田太郎",
+    姓: "山田",
+    名: "太郎",
   };
   const result = typeset(row, font, pt(80), pt(100), true, 20);
   expect(result).toBeDefined();
@@ -119,7 +124,7 @@ test("keeps the zip horizontal and draws vertical numbers and punctuation in rea
   const [zip, ...body] = draw.mock.calls;
   expect(zip[0]).toBe("０１２－３４５６");
   expect(zip[1]?.rotate).toBeUndefined();
-  expect(body.find(([text]) => text === "12")?.[1]?.rotate).toBeUndefined();
+  expect(body.map(([text]) => text).join("")).toContain("一二―三四");
   expect(body.find(([text]) => text === "ー")?.[1]?.rotate).toMatchObject({
     angle: -90,
   });
@@ -138,7 +143,8 @@ test("keeps a mixed street number together and puts a department before its unna
   const row = {
     ...sample,
     住所1: "東京都千代田区丸の内一丁目2番3号",
-    氏名: "",
+    姓: "",
+    名: "",
   };
   const result = typeset(row, font, pt(45), pt(90), false, 20);
   expect(
@@ -179,7 +185,8 @@ test("a short name starts lower than the vertical address, with no isolated hono
   const plan = typeset(
     {
       ...empty(),
-      氏名: "山田 太郎",
+      姓: "山田",
+      名: "太郎",
       住所1: "東京都千代田区丸の内",
       郵便番号: "1000001",
     },
@@ -205,7 +212,8 @@ test("every envelope supports a standard address on either side in both directio
           height = pt(back ? bh - 4 : fh - 8);
         const row = {
           ...empty(),
-          氏名: "山田 太郎",
+          姓: "山田",
+          名: "太郎",
           郵便番号: "1000001",
           住所1: "東京都千代田区丸の内1-2-3",
           住所2: "見本ビル101",
@@ -266,7 +274,7 @@ test.each([
     )!;
     expect(title[0][1]!.y).toBeCloseTo(group[1]!.y!);
     expect(plan.metrics.find((m) => m.field === "氏名")?.lines).toEqual([
-      "山田 太郎　様",
+      "山田　太郎　様",
     ]);
   },
 );
@@ -280,7 +288,7 @@ test("preserves the name when a short vertical column fits it without the job ti
   };
   const plan = typeset(r, font, pt(112), pt(57), true, 20)!;
   expect(plan.metrics.find((m) => m.field === "氏名")?.lines).toEqual([
-    "山田 太郎　様",
+    "山田　太郎　様",
   ]);
   const page = pdf.addPage([pt(120), pt(65)]);
   const draw = vi.spyOn(page, "drawText");
@@ -289,4 +297,24 @@ test("preserves the name when a short vertical column fits it without the job ti
   const center = (s: string) => at(s).x! + at(s).size! / 2;
   expect(center("長")).toBeCloseTo(center("営"));
   expect(at("山").x).toBeCloseTo(at("様").x!);
+});
+
+test("converts only vertical address numbers and leaves the original row intact", () => {
+  const r = {
+    ...sample,
+    住所1: "東京都港区10丁目12-30",
+    住所2: "第2ビル103号室",
+    法人名: "株式会社ABC123",
+  };
+  for (const vertical of [true, false]) {
+    const metrics = typeset(r, font, pt(160), pt(190), vertical, 24)!.metrics;
+    const text = (key: string) =>
+      metrics.find((m) => m.field === key)!.lines.join("");
+    expect(text("住所1")).toBe(
+      vertical ? "東京都港区十丁目一二―三〇" : r.住所1,
+    );
+    expect(text("住所2")).toBe(vertical ? "第2ビル一〇三号室" : r.住所2);
+    expect(text("法人名")).toContain("ABC123");
+  }
+  expect(r.住所1).toContain("10丁目");
 });

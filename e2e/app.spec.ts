@@ -9,7 +9,8 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
     if (/^https?:/.test(r.url())) requests.push(r.method() + " " + r.url());
   });
   await page.goto("/csv");
-  await page.getByLabel("氏名").fill("見本太郎");
+  await page.getByLabel("姓").fill("見本");
+  await page.getByLabel("名", { exact: true }).fill("太郎");
   await page
     .getByRole("combobox", { name: "郵便番号" })
     .pressSequentially("1000001");
@@ -77,7 +78,7 @@ test("print has no address form or dictionary and requires explicit exclusion", 
   await page.locator("input[type=file]").setInputFiles({
     name: "test.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from("氏名,郵便番号,住所1\n見本,123,町\n太郎,0123456,町"),
+    buffer: Buffer.from("姓,郵便番号,住所1\n見本,123,町\n太郎,0123456,町"),
   });
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.locator("form")).toHaveCount(0);
@@ -95,7 +96,8 @@ test("builder handles multiple candidates, editing and duplicate management", as
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/csv");
-  await page.getByLabel("氏名").fill("架空花子");
+  await page.getByLabel("姓").fill("架空");
+  await page.getByLabel("名", { exact: true }).fill("花子");
   await page.getByLabel("番地").fill("123");
   await page.getByLabel("建物名").fill("見本ビル");
   await page.getByRole("button", { name: "通常入力に切り替え" }).click();
@@ -112,11 +114,12 @@ test("builder handles multiple candidates, editing and duplicate management", as
     page.getByText("同じ住所データが一覧にあります。"),
   ).toBeVisible();
   await page.getByRole("button", { name: "編集" }).last().click();
-  await page.getByLabel("氏名").fill("架空次郎");
+  await page.getByLabel("姓").fill("架空");
+  await page.getByLabel("名", { exact: true }).fill("次郎");
   await page.getByText("変更を反映").click();
   await page.getByRole("button", { name: "その他の操作" }).last().click();
   await page.getByText("上へ移動").click();
-  await expect(page.locator("ol li").first()).toContainText("架空次郎");
+  await expect(page.locator("ol li").first()).toContainText("架空 次郎");
   await page.getByRole("button", { name: "その他の操作" }).last().click();
   await page.getByText("削除", { exact: true }).last().click();
   await expect(page.locator("ol li")).toHaveCount(1);

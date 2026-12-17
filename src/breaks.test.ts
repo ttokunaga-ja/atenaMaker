@@ -14,7 +14,8 @@ test("breaks a long address before the floor and room, keeping them together", (
       ...empty(),
       郵便番号: "1000001",
       住所2: "サンプルイーストタワー12階1234号室",
-      氏名: "山田太郎",
+      姓: "山田",
+      名: "太郎",
     },
     font,
     126,
@@ -32,7 +33,7 @@ test.each([
   ["先端技術研究開発部門株式会社", /部門株式会社/u],
 ])("keeps the corporate designation attached in %s", (法人名, attached) => {
   const layout = typeset(
-    { ...empty(), 郵便番号: "1000001", 法人名, 氏名: "山田太郎" },
+    { ...empty(), 郵便番号: "1000001", 法人名, 姓: "山田", 名: "太郎" },
     font,
     111,
     160,
@@ -52,7 +53,8 @@ test("keeps a parenthesized corporate abbreviation whole", () => {
       ...empty(),
       郵便番号: "1000001",
       法人名: "先端技術研究（研究開発センター）東日本支社",
-      氏名: "山田太郎",
+      姓: "山田",
+      名: "太郎",
     },
     font,
     121,
