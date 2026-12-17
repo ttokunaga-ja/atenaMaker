@@ -370,6 +370,7 @@ export function typeset(
     const bottom = sheet && front ? -(sheet.labelHeight - 5) * mm : 0;
     const bodyHeight = front ? belowZip - bottom : height;
 
+    const nameCenter = sheet ? (-sheet.labelHeight * mm) / 2 : 0;
     const recipient = row.姓 ? 3 : 2;
     const inset = sheet ? (sheet.addressInset * 72) / 25.4 : 0;
     const half = sheet ? (sheet.labelWidth * 72) / 25.4 / 2 : width / 2;
@@ -440,9 +441,20 @@ export function typeset(
         columns ? cellHeight(text, compact) : advance(text),
       );
       const choices: Option[] = [];
+      const shortName = front && field.group === 3 && !field.title;
+      const extra = shortName
+        ? Math.max(
+            3,
+            field.base *
+              Math.min(0.35, (8 - Array.from(row.姓 + row.名).length) * 0.06),
+          )
+        : 3;
+      const maximum = shortName
+        ? Math.max(field.max, field.base + extra)
+        : field.max;
       for (
         let candidate = field.min;
-        candidate <= field.max + 0.001;
+        candidate <= maximum + 0.001;
         candidate += 0.5
       ) {
         const relative = roleSize(candidate) / candidate;
@@ -495,7 +507,10 @@ export function typeset(
           field.group > 0 && result.lines.length === 1
             ? Math.max(
                 0,
-                Math.min(candidate - field.base, field.group === 3 ? 3 : 1.5),
+                Math.min(
+                  candidate - field.base,
+                  field.group === 3 ? extra : 1.5,
+                ),
               ) * 0.13
             : 0;
         choices.push({
@@ -681,17 +696,22 @@ export function typeset(
       const recipientSpan = recipientSpanOf(choices.slice(1));
       if (!vertical) {
         let cursor = postcode ? belowZip : top - (height - used) / 2;
-        const space = postcode
-          ? Math.min(
-              bodyHeight - used,
-              Math.max(0, height * 0.55 - used + recipientSpan / 2),
-            ) / breaks
-          : 0;
+        const space =
+          postcode && !row.姓
+            ? Math.min(
+                bodyHeight - used,
+                Math.max(0, height * 0.55 - used + recipientSpan / 2),
+              ) / breaks
+            : 0;
         choices.forEach((option, i) => {
           if (postcode && i === 0) {
             return;
           }
           if (!postcode || i > 1) cursor -= gap(i) + (gap(i) ? space : 0);
+          if (postcode && fields[i].group === 3) {
+            const span = option.used - option.step + fullHeight * option.size;
+            cursor = Math.min(cursor, nameCenter + span / 2);
+          }
           for (const line of option.lines) {
             const lineRuns = runs(line, fields[i], option.size);
             const slack =
@@ -751,6 +771,26 @@ export function typeset(
               : option.size;
             return { text, em, cell: cellHeight(text, option.compact) * em };
           });
+          const centerName =
+            postcode && field.group === 3 && option.lines.length === 1;
+          const edge = clearTop(
+            center - option.step / 2,
+            center + option.step / 2,
+          );
+          if (centerName && !option.compact) {
+            const separators = cells.filter(
+              (c) => !c.text.trim() && c.em === option.size,
+            );
+            const room =
+              2 *
+                (Math.min(edge, belowZip - sizes.address * 1.5) - nameCenter) -
+              cells.reduce((total, c) => total + c.cell, 0);
+            for (const c of separators)
+              c.cell = Math.min(
+                c.em,
+                c.cell + Math.max(0, room) / separators.length,
+              );
+          }
           const spare = Math.max(
             0,
             bodyHeight -
@@ -759,10 +799,6 @@ export function typeset(
           );
           let cursor: number;
           if (postcode) {
-            const edge = clearTop(
-              center - option.step / 2,
-              center + option.step / 2,
-            );
             const indent =
               field.field === "住所1"
                 ? 0
@@ -784,6 +820,8 @@ export function typeset(
               belowZip - spare,
               Math.min(edge, addressTop - indent * sizes.address),
             );
+            if (centerName)
+              cursor = Math.min(cursor, nameCenter + (bodyHeight - spare) / 2);
           } else {
             const indent =
               field.group === 3 ? 0.53 : field.group === 2 ? 0.22 : 0;

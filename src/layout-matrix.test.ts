@@ -239,6 +239,7 @@ test.each([
       let origin: number[] | undefined;
       for (const extra of [
         {},
+        { 姓: "山", 名: "翔" },
         { 姓: "山田", 名: "一" },
         { 住所2: "緑ビル" },
         { 役職名: "部長" },
@@ -273,6 +274,18 @@ test.each([
           sheet.labelWidth / 2,
           3,
         );
+        if (row.姓 === "山" && sheet.labelHeight >= 180) {
+          const size = layout.metrics.find((m) => m.field === "氏名")!.size;
+          expect(size, envelope).toBeGreaterThan(sheet.sizes.name + 3);
+          const end = point("様").top + font.heightAtSize(size);
+          expect(Math.abs((r.top + end - h) / 2 / mm), envelope).toBeLessThan(
+            4,
+          );
+          if (vertical)
+            expect(point("翔").top - r.top).toBeGreaterThan(
+              font.heightAtSize(size) + 0.55 * size,
+            );
+        }
         const start = [(vertical ? a.center : a.left) / mm, a.top / mm];
         if (origin) {
           expect(start[0], envelope).toBeCloseTo(origin[0], 3);
@@ -333,7 +346,9 @@ test("the address starts below the postcode without reserving the stamp height o
     const gap = top - s.postcode!.top * mm - font.heightAtSize(s.sizes.zip);
     if (s.envelopeWidth < s.envelopeHeight) {
       expect(gap, envelope).toBeCloseTo(s.sizes.address, 1);
-      expect(y("山") - top, envelope).toBeCloseTo(s.sizes.address * 1.5, 1);
+      expect(y("山") - top, envelope).toBeGreaterThanOrEqual(
+        s.sizes.address * 1.5 - 0.01,
+      );
     } else
       expect(top / mm + s.top, envelope).toBeGreaterThanOrEqual(35 - 0.001);
     spy.mockRestore();
