@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument } from "pdf-lib";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { empty } from "./csv";
 import { defaults, sheetFor, envelopes } from "./sheet";
 import { typeset } from "./typeset";
@@ -43,14 +43,62 @@ test.each(["Sans", "Serif"])(
   async (style) => {
     const pdf = await PDFDocument.create();
     pdf.registerFontkit(fontkit);
-    const font = await pdf.embedFont(
-      readFileSync(
-        new URL(`../public/fonts/Noto${style}JP-Regular.ttf`, import.meta.url),
-      ),
+    const bytes = readFileSync(
+      new URL(`../public/fonts/Noto${style}JP-Regular.ttf`, import.meta.url),
     );
-    for (const [name, [, , fw, fh, bw, bh]] of Object.entries(envelopes)) {
+    const font = await pdf.embedFont(bytes);
+    const face = fontkit.create(bytes);
+    const digits = Array.from("０１２３４５６７８９", (ch) =>
+      face.glyphForCodePoint(ch.codePointAt(0)!),
+    );
+    for (const glyph of [...digits, face.glyphForCodePoint(0xff0d)])
+      expect(glyph.advanceWidth).toBe(face.unitsPerEm);
+    for (const name of Object.keys(envelopes)) {
       for (const back of [true, false])
         for (const vertical of [true, false]) {
+          const sheet = sheetFor({
+            ...defaults,
+            back,
+            vertical,
+            envelope: name as keyof typeof envelopes,
+          });
+          const unit = 72 / 25.4;
+          const pad = back ? 2 : 4;
+          const width = (sheet.contentWidth - 2 * pad) * unit;
+          const height = (sheet.contentHeight - 2 * pad) * unit;
+          const short = typeset(
+            { ...simple, 住所1: "東京都港区" },
+            font,
+            width,
+            height,
+            vertical,
+            back ? 12 : defaults.size,
+            back,
+            sheet,
+          );
+          expect(short, [name, back, vertical].join("/")).toBeDefined();
+          const page = pdf.addPage([
+            sheet.labelWidth * unit,
+            sheet.labelHeight * unit,
+          ]);
+          const spy = vi.spyOn(page, "drawText");
+          short!.draw(
+            page,
+            (sheet.labelWidth * unit - width) / 2,
+            -sheet.bodyTop * unit,
+          );
+          const [number, position] = spy.mock.calls[0];
+          expect(number).toBe("０１２－３４５６");
+          expect(position!.rotate).toBeUndefined();
+          const end =
+            position!.x! + font.widthOfTextAtSize(number, position!.size!);
+          expect(position!.x!).toBeGreaterThanOrEqual(pad * unit - 0.001);
+          expect(end).toBeLessThanOrEqual(
+            (sheet.labelWidth - pad) * unit + 0.001,
+          );
+          if (sheet.postcode)
+            expect(end).toBeCloseTo(sheet.postcode.right * unit);
+          spy.mockRestore();
           for (const [key, r] of Object.entries(examples)) {
             const row = r;
             const label = [
@@ -62,16 +110,12 @@ test.each(["Sans", "Serif"])(
             const layout = typeset(
               row,
               font,
-              ((back ? bw - 4 : fw - 8) * 72) / 25.4,
-              ((back ? bh - 4 : fh - 8) * 72) / 25.4,
+              width,
+              height,
               vertical,
-              back ? 12 : 20,
+              back ? 12 : defaults.size,
               back,
-              sheetFor({
-                ...defaults,
-                back,
-                envelope: name as keyof typeof envelopes,
-              }).textScale,
+              sheet,
             );
             // In the short dimension a protected run can legitimately exceed a column.
             if (!layout) {
@@ -80,11 +124,27 @@ test.each(["Sans", "Serif"])(
               expect(back || key === "long", label).toBe(true);
               continue;
             }
+            if (key === "simple") {
+              const zip = layout.metrics[0];
+              expect(zip.lines, label).toEqual(["０１２－３４５６"]);
+              expect(zip.size, label).toBe(back ? 9.5 : sheet.sizes.zip);
+              for (const digit of digits) {
+                const height =
+                  ((digit.bbox.height / face.unitsPerEm) * zip.size * 25.4) /
+                  72;
+                expect(height, label).toBeGreaterThanOrEqual(2.4);
+                expect(height, label).toBeLessThanOrEqual(6);
+                expect(
+                  digit.bbox.height / digit.bbox.width,
+                  label,
+                ).toBeGreaterThanOrEqual(1.2);
+              }
+            }
             const lines = layout.metrics.flatMap((m) => m.lines);
             const suffix = back ? "" : row.氏名 ? "様" : "御中";
             expect(compact(lines.join("")), label).toBe(
               compact(
-                "〒012-3456" +
+                "０１２－３４５６" +
                   row.住所1 +
                   row.住所2 +
                   row.法人名 +

@@ -26,7 +26,7 @@ import {
   defaults,
   papers,
   envelopes,
-  scaledSize,
+  namePoints,
   sheetFor,
   type Settings,
 } from "./sheet";
@@ -184,7 +184,7 @@ export default function Print() {
   const invalid = rows.some((r, i) => !excluded.has(r) && issues[i].length);
   function switchSide(back: boolean) {
     change();
-    setSettings((prev) => ({ ...prev, back, size: back ? 12 : 20 }));
+    setSettings((prev) => ({ ...prev, back, size: back ? 12 : defaults.size }));
   }
   function reset() {
     setDropError("");
@@ -525,7 +525,7 @@ export default function Print() {
               : [14, 16, 18, 20, 22, 24, 26]
             ).map((n) => (
               <option key={n} value={n}>
-                {scaledSize(n, sheet.textScale)} pt
+                {namePoints(n, sheet.sizes)} pt
               </option>
             ))}
           </TextField>

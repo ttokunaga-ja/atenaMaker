@@ -95,7 +95,7 @@ test("vertical text flows down and left with horizontal zip and rotated long vow
       vertical: true,
     });
     const calls = spy.mock.calls;
-    expect(calls[0][0]).toBe("〒012-3456");
+    expect(calls[0][0]).toBe("０１２－３４５６");
     const at = (s: string) => calls.find(([text]) => text === s)![1]!;
     expect(at("東").x).toBeCloseTo(at("京").x!);
     expect(at("東").y).toBeGreaterThan(at("京").y!);
@@ -261,7 +261,7 @@ test.each([true, false])(
       expect(labels[0].find((m) => m.field === "住所1")!.size).toBeGreaterThan(
         20,
       );
-      const calls = spy.mock.calls.filter(([t]) => t === "〒012-3456");
+      const calls = spy.mock.calls.filter(([t]) => t === "０１２－３４５６");
       expect(calls).toHaveLength(2);
       for (const [text, o] of calls) {
         const size = o!.size!,

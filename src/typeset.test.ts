@@ -44,7 +44,7 @@ test.each([false, true])(
     expect(result).toBeDefined();
     const metrics = result!.metrics;
     expect(metrics.find((m) => m.field === "郵便番号")?.lines).toEqual([
-      "〒012-3456",
+      "０１２－３４５６",
     ]);
     expect(
       metrics
@@ -117,7 +117,7 @@ test("keeps the zip horizontal and draws vertical numbers and punctuation in rea
   const draw = vi.spyOn(page, "drawText");
   result!.draw(page, pt(2), pt(102));
   const [zip, ...body] = draw.mock.calls;
-  expect(zip[0]).toBe("〒012-3456");
+  expect(zip[0]).toBe("０１２－３４５６");
   expect(zip[1]?.rotate).toBeUndefined();
   expect(body.find(([text]) => text === "12")?.[1]?.rotate).toBeUndefined();
   expect(body.find(([text]) => text === "ー")?.[1]?.rotate).toMatchObject({

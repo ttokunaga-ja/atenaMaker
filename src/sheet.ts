@@ -55,17 +55,51 @@ export const defaults: Settings = {
   back: false,
   lines: true,
   font: "sans",
-  size: 20,
+  size: 24,
 };
-export function scaledSize(points: number, scale: number) {
-  return Math.round(points * scale * 2) / 2;
+export const standardSizes = {
+  zip: 14,
+  address: 16,
+  building: 14,
+  company: 18,
+  department: 15,
+  role: 12,
+  name: 24,
+};
+const mediumSizes = {
+  zip: 16,
+  address: 20,
+  building: 18,
+  company: 24,
+  department: 19,
+  role: 16,
+  name: 32,
+};
+const largeSizes = {
+  zip: 18,
+  address: 24,
+  building: 21,
+  company: 28,
+  department: 22,
+  role: 18,
+  name: 38,
+};
+
+export function namePoints(points: number, sizes: typeof standardSizes) {
+  return Math.round(((points * sizes.name) / standardSizes.name) * 2) / 2;
 }
 
 export function sheetFor(settings: Settings) {
   const { paper, envelope, back, vertical } = settings;
   const [paperWidth, paperHeight] = papers[paper];
   const [envelopeWidth, envelopeHeight, fw, fh, bw, bh] = envelopes[envelope];
-  const [, , referenceWidth, referenceHeight] = envelopes.長形3号;
+  const sizes = back
+    ? standardSizes
+    : envelope === "角形2号" || envelope === "角形A4号"
+      ? largeSizes
+      : envelope === "角形3号"
+        ? mediumSizes
+        : standardSizes;
   const landscape = envelopeWidth > envelopeHeight;
   const [labelWidth, labelHeight] = back ? [bw, bh] : frontLabels[envelope];
   const left = back ? 8 : (envelopeWidth - labelWidth) / 2;
@@ -73,7 +107,13 @@ export function sheetFor(settings: Settings) {
     ? envelopeHeight - bh - (landscape ? 5 : 10)
     : (envelopeHeight - labelHeight) / 2;
   // Convert envelope margins to coordinates on the centered insert (mm).
-  const rightMargin = landscape ? stamp.inset + stamp.width + 5 : 8;
+  const cancellation = landscape
+    ? { width: 70, height: 35 }
+    : { width: 35, height: 70 };
+  const rightMargin = landscape ? cancellation.width + 5 : 8;
+  const bodyTop = back
+    ? 2
+    : Math.max((labelHeight - fh) / 2 + 4, cancellation.height - top);
   const slots = pack(
     paperWidth,
     paperHeight,
@@ -95,9 +135,9 @@ export function sheetFor(settings: Settings) {
           right: labelWidth - Math.max(5, rightMargin - left),
           top: Math.max(5, 12 - top),
         },
-    textScale: back
-      ? 1
-      : Math.max(1, Math.sqrt((fw * fh) / (referenceWidth * referenceHeight))),
+    sizes,
+    bodyTop,
+    cancellation,
     contentWidth: back ? bw : fw,
     contentHeight: back ? bh : fh,
     labelWidth,

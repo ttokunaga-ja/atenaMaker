@@ -1,6 +1,6 @@
-import { scaledSize } from "./sheet";
+import { namePoints, standardSizes, type Sheet } from "./sheet";
 import { degrees, type PDFFont, type PDFPage } from "pdf-lib";
-import { honorific, displayZip, type Row } from "./csv";
+import { honorific, normalizeZip, type Row } from "./csv";
 
 const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
 const words = new Intl.Segmenter("ja", { granularity: "word" });
@@ -52,6 +52,7 @@ function fieldsFor(
   nameSize: number,
   organization: boolean,
   sender: boolean,
+  sizes: typeof standardSizes,
 ): Field[] {
   const suffix = sender ? "" : honorific(row);
   const fields: Field[] = [];
@@ -82,36 +83,40 @@ function fieldsFor(
       honorific: ending || text.match(/(御中|先生|様|殿)$/u)?.[0],
     });
   };
+  const digits = normalizeZip(row.郵便番号).replace(/[0-9]/g, (digit) =>
+    String.fromCharCode(0xff10 + Number(digit)),
+  );
+  const zipSize = sender ? 9.5 : sizes.zip;
   add(
     "郵便番号",
-    displayZip(row.郵便番号),
-    sender ? 9 : 12,
-    sender ? 7 : 10,
-    sender ? 10 : 12,
+    digits.slice(0, 3) + "－" + digits.slice(3),
+    zipSize,
+    9.5,
+    zipSize,
     0,
   );
   add(
     "住所1",
     row.住所1,
-    sender ? 10 : 14,
+    sender ? 10 : sizes.address,
     sender ? 8 : 10,
-    sender ? 11 : 16,
+    sender ? 11 : sizes.address + 2,
     1,
   );
   add(
     "住所2",
     row.住所2,
-    sender ? 9 : 12,
+    sender ? 9 : sizes.building,
     sender ? 7.5 : 9,
-    sender ? 10 : 14,
+    sender ? 10 : sizes.building + 2,
     1,
   );
   add(
     "法人名",
     row.法人名,
-    sender ? 11 : 16,
+    sender ? 11 : sizes.company,
     sender ? 8 : 11,
-    sender ? 12 : 18,
+    sender ? 12 : sizes.company + 2,
     2,
     !organization || row.部署名 ? "" : row.役職名,
     row.氏名 || row.部署名 ? "" : suffix,
@@ -119,9 +124,9 @@ function fieldsFor(
   add(
     "部署名",
     row.部署名,
-    sender ? 9 : 14,
+    sender ? 9 : sizes.department,
     sender ? 7.5 : 10,
-    sender ? 10 : 15,
+    sender ? 10 : sizes.department + 2,
     2,
     organization ? row.役職名 : "",
     row.氏名 ? "" : suffix,
@@ -131,7 +136,7 @@ function fieldsFor(
     row.氏名,
     nameSize,
     sender ? 9 : Math.min(14, nameSize),
-    sender ? 13 : Math.max(26, nameSize),
+    sender ? 13 : Math.max(sizes.name + 2, nameSize + 3),
     3,
     organization ? "" : row.役職名,
     suffix,
@@ -304,7 +309,7 @@ export function typeset(
   vertical: boolean,
   size: number,
   sender = false,
-  scale = 1,
+  sheet?: Sheet,
 ) {
   if (!(width > 0 && height > 0 && size > 0)) return;
 
@@ -319,12 +324,14 @@ export function typeset(
     return measured;
   };
   function compose(organization: boolean) {
-    const fields = fieldsFor(row, size, organization, sender);
-    const scaled = (pt: number) => scaledSize(pt, scale);
-    for (const field of fields) {
-      field.base = scaled(field.base);
-      field.max = scaled(field.max);
-    }
+    const sizes = sheet?.sizes ?? standardSizes;
+    const fields = fieldsFor(
+      row,
+      sender ? size : namePoints(size, sizes),
+      organization,
+      sender,
+      sizes,
+    );
     const zip = fields[0];
     const gap = (i: number) =>
       i > 0 && fields[i].group !== fields[i - 1].group
@@ -332,7 +339,7 @@ export function typeset(
           ? 1.2
           : 3.5
         : 0;
-    const roleBase = sender ? 8.5 : scaled(12);
+    const roleBase = sender ? 8.5 : sizes.role;
     const roleSize = (size: number) => Math.min(size, roleBase);
     const isRole = (field: Field, index: number) =>
       field.title && index >= field.titleStart && index < field.titleEnd;
@@ -404,7 +411,10 @@ export function typeset(
         )
           continue;
         const pitch =
-          candidate * (step + (sender ? 0.035 : columns ? 0.16 : 0.15));
+          // The sender's digits need no CJK ascender or descender space.
+          sender && field === zip
+            ? candidate * 1.02
+            : candidate * (step + (sender ? 0.035 : columns ? 0.16 : 0.15));
         const difference = (field.base - candidate) / field.base;
         const fitCost =
           difference > 0 ? 13 * difference ** 2 : 5 * difference ** 2;
@@ -464,7 +474,25 @@ export function typeset(
       return states.at(-1);
     };
     let layout: Plan | undefined;
-    if (vertical) {
+    if (sheet?.postcode) {
+      // The front postcode has a dedicated band outside the body.
+      const body = plan(
+        1,
+        vertical ? height : width,
+        vertical ? width : height,
+        vertical,
+      );
+      if (!body) return;
+      const header = {
+        size: zip.base,
+        used: 0,
+        step: 0,
+        lines: [unitsFor(zip.text, false)],
+        compact: false,
+        cost: 0,
+      };
+      layout = { ...body, choices: [header, ...body.choices] };
+    } else if (vertical) {
       for (const header of options(zip, width, false).reverse()) {
         const body = plan(1, height - header.used, width, true);
         if (!body) continue;
@@ -501,38 +529,34 @@ export function typeset(
       return field.titleStart === 0 ? [role, name] : [name, role];
     });
 
-    function draw(
-      page: PDFPage,
-      x: number,
-      top: number,
-      postcode?: { right: number; top: number },
-    ) {
+    function draw(page: PDFPage, x: number, top: number) {
+      const postcode = sheet?.postcode;
       const horizontalLine = (
         text: string,
         left: number,
         lineTop: number,
         lineSize: number,
+        baseline = ascent,
       ) =>
         page.drawText(text, {
           font,
           size: lineSize,
           x: left,
-          y: lineTop - ascent * lineSize,
+          y: lineTop - baseline * lineSize,
         });
       const header = choices[0];
       const zipWidth = advance(zip.text) * header.size;
       if (postcode)
         horizontalLine(
           zip.text,
-          postcode.right - zipWidth,
-          postcode.top,
+          (postcode.right * 72) / 25.4 - zipWidth,
+          -(postcode.top * 72) / 25.4,
           header.size,
         );
       if (!vertical) {
         let cursor = top - (height - used) / 2;
         choices.forEach((option, i) => {
           if (postcode && i === 0) {
-            cursor -= header.used;
             return;
           }
           cursor -= gap(i);
@@ -558,6 +582,7 @@ export function typeset(
                 left,
                 cursor - ascent * (option.size - run.size),
                 run.size,
+                sender && i === 0 ? 0.86 : ascent,
               );
               left += advance(run.text) * run.size;
             }
@@ -573,6 +598,7 @@ export function typeset(
           Math.max(x, right - zipWidth),
           top,
           header.size,
+          sender ? 0.86 : ascent,
         );
       choices.slice(1).forEach((option, offset) => {
         right -= gap(offset + 1);

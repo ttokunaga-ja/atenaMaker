@@ -150,18 +150,24 @@ test("all 176 layouts reach the maximum with safe boundaries", () => {
         }
 });
 
-test("postcode clears the stamp and stays inside the centered insert", () => {
+test("front print areas clear the cancellation zone on all eleven envelopes", () => {
   for (const envelope of Object.keys(envelopes) as (keyof typeof envelopes)[]) {
     const s = sheetFor({ ...defaults, envelope });
-    const right = s.envelopeWidth - s.left - s.postcode!.right;
-    expect(right, envelope).toBeCloseTo(
-      Math.max(s.left + 5, s.envelopeWidth > s.envelopeHeight ? 32 : 8),
-    );
-    expect(s.top + s.postcode!.top, envelope).toBeCloseTo(
-      Math.max(s.top + 5, 12),
-    );
-    expect(s.postcode!.top + 12).toBeLessThan(
-      (s.labelHeight - s.contentHeight) / 2 + 4,
+    const landscape = s.envelopeWidth > s.envelopeHeight;
+    const zip = s.postcode!;
+    expect(zip.top).toBeGreaterThanOrEqual(5);
+    expect(s.labelWidth - zip.right).toBeGreaterThanOrEqual(5);
+    expect(zip.right - (8 * s.sizes.zip * 25.4) / 72).toBeGreaterThanOrEqual(5);
+    if (landscape)
+      expect(s.left + zip.right).toBeLessThanOrEqual(s.envelopeWidth - 70);
+    else
+      expect(
+        s.left + zip.right - (8 * s.sizes.zip * 25.4) / 72,
+      ).toBeGreaterThanOrEqual(35);
+    expect(s.bodyTop).toBeGreaterThanOrEqual(zip.top + 12);
+    expect(s.bodyTop + s.top).toBeGreaterThanOrEqual(landscape ? 35 : 70);
+    expect(s.bodyTop + s.contentHeight - 8).toBeLessThanOrEqual(
+      s.labelHeight - 5,
     );
     expect(
       sheetFor({ ...defaults, envelope, back: true }).postcode,
