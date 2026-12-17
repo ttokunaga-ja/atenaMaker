@@ -178,3 +178,27 @@ it("rejects the combined name even alongside a company and preserves the split f
     "名を入力する場合は姓が必要です",
   );
 });
+
+it("normalizes both address columns on import and export without altering names", async () => {
+  const row = {
+    ...empty(),
+    郵便番号: "０１２－３４５６",
+    住所1: "見本町０１−２ー３",
+    住所2: "コーポＡ００７号室",
+    法人名: "第２商事",
+    姓: "山田",
+  };
+  const expected = {
+    ...row,
+    郵便番号: "0123456",
+    住所1: "見本町01-2-3",
+    住所2: "コーポA007号室",
+  };
+  expect(
+    await read(
+      "郵便番号,住所1,住所2,法人名,姓\n０１２－３４５６,見本町０１−２ー３,コーポＡ００７号室,第２商事,山田",
+    ),
+  ).toEqual([expected]);
+  expect(encode([row])).toBe(encode([expected]));
+  expect(row.住所2).toBe("コーポＡ００７号室");
+});

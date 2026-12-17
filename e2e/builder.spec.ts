@@ -555,3 +555,23 @@ test("both tools reject a combined name column without dropping the contact", as
     );
   }
 });
+
+test("CSV addresses are normalized even when saved without editing", async ({
+  page,
+}) => {
+  await page.goto("/csv");
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: "address.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "郵便番号,住所1,住所2,姓\n０１２－３４５６,見本町１－２,コーポＡ００７号室,山田",
+      ),
+    });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "CSVを保存" }).click();
+  expect(await readFile(await (await download).path(), "utf8")).toContain(
+    "0123456,見本町1-2,コーポA007号室,",
+  );
+});

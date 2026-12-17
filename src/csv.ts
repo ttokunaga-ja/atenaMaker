@@ -43,6 +43,12 @@ export const normalizeAddress = (s: string) =>
       ? "-"
       : mark,
   );
+const normalizeRow = (row: Row): Row => ({
+  ...row,
+  郵便番号: normalizeZip(row.郵便番号),
+  住所1: normalizeAddress(row.住所1),
+  住所2: normalizeAddress(row.住所2),
+});
 const honorificSuffix = /(様|御中|殿|先生)$/u;
 export const hasHonorific = (r: Row) =>
   [personName(r), r.部署名, r.法人名].some((value) =>
@@ -112,19 +118,19 @@ export async function readCsv(file: File) {
     const row = empty();
     for (const key of columns)
       row[key] = cells[keys.indexOf(key)]?.trim() || row[key];
-    row.郵便番号 = normalizeZip(row.郵便番号);
-    lines.set(row, start);
-    rows.push(row);
+    const normalized = normalizeRow(row);
+    lines.set(normalized, start);
+    rows.push(normalized);
   }
   if (!rows.length) throw Error("住所データがありません");
   return rows;
 }
 export const encode = (rows: Row[]) =>
   "\ufeff" +
-  Papa.unparse(
-    rows.map((row) => ({ ...row, 郵便番号: normalizeZip(row.郵便番号) })),
-    { columns: [...columns], newline: "\r\n" },
-  );
+  Papa.unparse(rows.map(normalizeRow), {
+    columns: [...columns],
+    newline: "\r\n",
+  });
 export function exportCsv(rows: Row[]) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(

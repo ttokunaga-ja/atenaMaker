@@ -148,9 +148,11 @@ test("mixed postal formats are accepted together for PDF export", async ({
     name: "zip.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "郵便番号,住所1,姓,名\n0123456,見本町1-2,見本,太郎\n０１２－３４５６,見本町1-2,見本,太郎",
+      "郵便番号,住所1,姓,名\n0123456,見本町1-2,見本,太郎\n０１２－３４５６,見本町１－２,見本,太郎",
     ),
   });
+  await page.getByText("詳細設定").click();
+  await page.getByRole("button", { name: "横書き" }).click();
   const save = page.getByRole("link", { name: "PDFを保存" });
   await expect(save).toBeVisible();
   await expect(page.getByText("1 / 2 枚目")).toBeVisible();
