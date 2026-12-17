@@ -339,3 +339,112 @@ test("the address starts below the postcode without reserving the stamp height o
     spy.mockRestore();
   }
 });
+
+test.each(["Sans", "Serif"])(
+  "long addresses and names keep their boundaries in Noto %s",
+  async (style) => {
+    const pdf = await PDFDocument.create();
+    pdf.registerFontkit(fontkit);
+    const font = await pdf.embedFont(
+      readFileSync(
+        new URL(`../public/fonts/Noto${style}JP-Regular.ttf`, import.meta.url),
+      ),
+    );
+    const mm = 72 / 25.4;
+    const base = {
+      ...simple,
+      住所1: "東京都千代田区丸の内",
+      姓: "山田",
+      名: "太郎",
+    };
+    const long = { ...base, 姓: "勅使河原", 名: "太郎一郎" };
+    const cases = [
+      { ...base, 住所1: base.住所1 + "10丁目12番30号" },
+      { ...base, 住所1: base.住所1 + "12-34-56" },
+      { ...base, 住所2: "見本マンション12階103号室" },
+      long,
+      {
+        ...long,
+        法人名: "株式会社見本商事",
+        部署名: "営業企画部",
+        役職名: "代表取締役社長",
+      },
+      { ...long, 名: "太郎一郎次郎三郎" },
+    ];
+    for (const envelope of Object.keys(envelopes) as (keyof typeof envelopes)[])
+      for (const back of [true, false])
+        for (const vertical of [true, false]) {
+          const sheet = sheetFor({ ...defaults, envelope, back, vertical });
+          const pad = back ? 2 : 4,
+            w = (sheet.contentWidth - 2 * pad) * mm,
+            h = (sheet.contentHeight - 2 * pad) * mm;
+          const page = pdf.addPage([
+            sheet.labelWidth * mm,
+            sheet.labelHeight * mm,
+          ]);
+          const spy = vi.spyOn(page, "drawText");
+          for (const [i, row] of cases.entries()) {
+            const label = [envelope, back, vertical, i].join("/");
+            const layout = typeset(
+              row,
+              font,
+              w,
+              h,
+              vertical,
+              back ? 12 : 24,
+              back,
+              sheet,
+            );
+            const tooShort =
+              back &&
+              vertical &&
+              (envelope === "洋形2号" ||
+                envelope === "洋形4号" ||
+                (envelope === "洋形長3号" && i !== 5)) &&
+              i !== 3;
+            expect(Boolean(layout), label).toBe(!tooShort);
+            if (!layout) continue;
+            const names = layout.metrics.find((m) => m.field === "氏名")!.lines;
+            const suffix = back ? "" : "　様";
+            expect(names, label).toEqual(
+              names.length === 1
+                ? [row.姓 + "　" + row.名 + suffix]
+                : [row.姓, row.名 + suffix],
+            );
+            const token = (
+              vertical
+                ? ["十丁目一二番三〇号", "一二―三四―五六", "一二階一〇三号室"]
+                : ["10丁目12番30号", "12-34-56", "12階103号室"]
+            )[i];
+            if (token)
+              expect(
+                layout.metrics.some((m) =>
+                  m.lines.some((l) => l.includes(token)),
+                ),
+                label,
+              ).toBe(true);
+            spy.mockClear();
+            layout.draw(
+              page,
+              (sheet.labelWidth * mm - w) / 2,
+              -sheet.bodyTop * mm,
+            );
+            for (const [text, o] of spy.mock.calls) {
+              const span = font.widthOfTextAtSize(text, o!.size!);
+              const min = back ? 2 : 5;
+              const left = o!.x! / mm,
+                right = left + (o!.rotate ? o!.size! : span) / mm;
+              const bottom = (-o!.y! + (o!.rotate ? span : 0)) / mm;
+              expect(left, label + text).toBeGreaterThanOrEqual(min - 0.01);
+              expect(right, label + text).toBeLessThanOrEqual(
+                sheet.labelWidth - min + 0.01,
+              );
+              expect(bottom, label + text).toBeLessThanOrEqual(
+                sheet.labelHeight - min + 0.01,
+              );
+            }
+          }
+          spy.mockRestore();
+        }
+  },
+);

@@ -39,6 +39,7 @@ type Field = {
   titleStart: number;
   titleEnd: number;
   honorific?: string;
+  nameBoundary?: number;
 };
 
 type Unit = { text: string; index: number };
@@ -48,6 +49,7 @@ type Option = {
   used: number;
   step: number;
   compact: boolean;
+  clearance?: number;
   cost: number;
 };
 
@@ -78,6 +80,12 @@ function fieldsFor(
       text: (titleFirst ? [title, text, ending] : [text, title, ending])
         .filter(Boolean)
         .join("　"),
+      nameBoundary:
+        titleFirst && row.名.trim()
+          ? (title ? title.length + 1 : 0) +
+            personName({ ...row, 名: "" }).length +
+            1
+          : undefined,
       titleStart: titleFirst ? 0 : text.length,
       titleEnd: titleFirst ? title.length + 1 : text.length + title.length + 1,
       base,
@@ -177,6 +185,14 @@ function unitsFor(text: string, vertical: boolean): Unit[] {
 
 function breakCosts(field: Field, units: Unit[]) {
   const { text } = field;
+  // Only the separator supplied by the two CSV columns is a legal name break.
+  if (field.group === 3)
+    return {
+      balance: false,
+      penalties: units.map(({ index }) =>
+        index === 0 || index === field.nameBoundary ? 0 : Infinity,
+      ),
+    };
   const address = field.group === 1;
   const company = field.field === "法人名";
   const balance = address || company;
@@ -194,18 +210,10 @@ function breakCosts(field: Field, units: Unit[]) {
     ...forms,
   ].map((match) => [match.index, match.index + match[0].length]);
   if (field.title) {
-    // Keep a role together with the adjoining part of the name or department.
-    if (field.titleStart === 0) {
-      const firstNameEnd = units.find(
-        (unit) => unit.index >= field.titleEnd + 2,
-      )?.index;
-      protectedRanges.push([0, firstNameEnd ?? text.length]);
-    } else {
-      const attached = units
-        .filter((unit) => unit.index < field.titleStart)
-        .at(-2);
-      protectedRanges.push([attached?.index ?? 0, field.titleEnd]);
-    }
+    const attached = units
+      .filter((unit) => unit.index < field.titleStart)
+      .at(-2);
+    protectedRanges.push([attached?.index ?? 0, field.titleEnd]);
   }
   if (field.honorific) {
     const firstHonorific = text.length - field.honorific.length;
@@ -341,13 +349,50 @@ export function typeset(
       vertical,
     );
     const zip = fields[0];
-    const front = !!sheet?.postcode;
+    const postcode = sheet?.postcode;
+    const front = !!postcode;
+    // Coordinates are local to the upright label, with y decreasing downwards.
+    const mm = 72 / 25.4;
+    const belowZip = postcode
+      ? -postcode.top * mm - fullHeight * zip.base - sizes.address
+      : 0;
+    const clearTop = (left: number, right: number) => {
+      if (!sheet || !postcode) return 0;
+      const landscape = sheet.envelopeWidth > sheet.envelopeHeight;
+      const intersects = landscape
+        ? right >
+          (sheet.envelopeWidth - sheet.left - sheet.cancellation.width) * mm
+        : left < (sheet.cancellation.width - sheet.left) * mm;
+      return intersects
+        ? Math.min(belowZip, (sheet.top - sheet.cancellation.height) * mm)
+        : belowZip;
+    };
+    const bottom = sheet && front ? -(sheet.labelHeight - 5) * mm : 0;
+    const bodyHeight = front ? belowZip - bottom : height;
+
     const recipient = row.姓 ? 3 : 2;
     const inset = sheet ? (sheet.addressInset * 72) / 25.4 : 0;
     const half = sheet ? (sheet.labelWidth * 72) / 25.4 / 2 : width / 2;
     const radius = half - inset;
     const safeEdge = (5 * 72) / 25.4;
-    const availableFromAddress = Math.min(width, radius + half - safeEdge);
+    const availableFromAddress = front ? radius + half - safeEdge : width;
+    const frontLeft = (
+      field: Field,
+      line: Unit[],
+      size: number,
+      span: number,
+    ) => {
+      if (field.group === recipient) {
+        const prefix =
+          field.titleStart === 0 && field.title && line[0].index === 0
+            ? advance(field.text.slice(0, field.titleEnd)) * roleSize(size)
+            : 0;
+        return Math.max(safeEdge, half - (span + prefix) / 2);
+      }
+      const offset =
+        field.group === 2 ? width * 0.12 : field.field === "住所2" ? size : 0;
+      return inset + Math.min(offset, availableFromAddress - span);
+    };
     const gap = (i: number) =>
       i > 0 && fields[i].group !== fields[i - 1].group
         ? sender
@@ -414,6 +459,11 @@ export function typeset(
             : wrap(units, costs, adjustedLengths, primary / candidate);
         if (!result) continue;
         let offCenter = false;
+        let clearance = 0;
+        const pitch =
+          sender && field === zip
+            ? candidate * 1.02
+            : candidate * (step + (sender ? 0.035 : columns ? 0.16 : 0.15));
         if (!columns) {
           const widths = result.lines.map((line) =>
             runs(line, field, candidate).reduce(
@@ -422,6 +472,14 @@ export function typeset(
             ),
           );
           if (widths.some((w) => w > primary + 0.00001)) continue;
+          if (front)
+            widths.forEach((span, i) => {
+              const left = frontLeft(field, result.lines[i], candidate, span);
+              clearance = Math.max(
+                clearance,
+                belowZip - clearTop(left, left + span) - i * pitch,
+              );
+            });
           if (front && field.group === 3 && field.title) {
             // Reserve matching space opposite a leading title to center the name.
             const prefix =
@@ -430,11 +488,6 @@ export function typeset(
             offCenter = widths[0] + prefix > 2 * (half - safeEdge);
           }
         }
-        const pitch =
-          // The sender's digits need no CJK ascender or descender space.
-          sender && field === zip
-            ? candidate * 1.02
-            : candidate * (step + (sender ? 0.035 : columns ? 0.16 : 0.15));
         const difference = (field.base - candidate) / field.base;
         const fitCost =
           difference > 0 ? 13 * difference ** 2 : 5 * difference ** 2;
@@ -447,6 +500,7 @@ export function typeset(
             : 0;
         choices.push({
           size: candidate,
+          clearance,
           lines: result.lines,
           compact,
           cost:
@@ -462,6 +516,7 @@ export function typeset(
       return choices;
     };
     type Plan = { choices: Option[]; used: number; cost: number };
+    const limits = new Map<number, number>();
     const plan = (
       start: number,
       primary: number,
@@ -475,7 +530,7 @@ export function typeset(
           front && !columns && fields[i].group !== recipient
             ? availableFromAddress
             : primary;
-        const choices = options(fields[i], lineLimit, columns);
+        const choices = options(fields[i], limits.get(i) ?? lineLimit, columns);
         const combined: Plan[] = [];
         for (const state of states) {
           for (const option of choices) {
@@ -484,7 +539,11 @@ export function typeset(
               ? option.used * (fields[i].group === recipient ? 0.5 : 1) -
                 (i === 1 ? option.step / 2 : 0)
               : option.used;
-            const used = state.used + span + (front && i === 1 ? 0 : gap(i));
+            const used =
+              Math.max(
+                state.used + (front && i === 1 ? 0 : gap(i)),
+                option.clearance ?? 0,
+              ) + span;
             if (used <= capacity)
               combined.push({
                 choices: [...state.choices, option],
@@ -504,13 +563,50 @@ export function typeset(
       }
       return states.at(-1);
     };
+    const breaks = Math.max(
+      1,
+      fields.filter((f, i) => i > 1 && f.group !== fields[i - 1].group).length,
+    );
+    const recipientSpanOf = (body: Option[]) =>
+      body.reduce(
+        (n, o, i) => n + (fields[i + 1].group === recipient ? o.used : 0),
+        0,
+      );
+    const columnGeometry = (body: Option[]) => {
+      const right = half + radius + body[0].step / 2;
+      const occupied = body.reduce(
+        (n, o, i) => n + o.used + (i ? gap(i + 1) : 0),
+        0,
+      );
+      const space =
+        Math.max(0, right - half - occupied + recipientSpanOf(body) / 2) /
+        breaks;
+      return { right, space };
+    };
+    function frontBody(): Plan | undefined {
+      if (!vertical) return plan(1, 2 * (half - safeEdge), bodyHeight, false);
+      // Only constrain fields whose chosen columns cross the postmark zone.
+      // Each retry fixes at least one field to the smaller available height.
+      for (;;) {
+        const body =
+          plan(1, bodyHeight, radius, true, true) ??
+          plan(1, bodyHeight, availableFromAddress, true);
+        if (!body) return;
+        let { right, space } = columnGeometry(body.choices);
+        const previous = limits.size;
+        body.choices.forEach((option, i) => {
+          if (i && gap(i + 1)) right -= gap(i + 1) + space;
+          const left = right - option.used;
+          const available = clearTop(left, right) - bottom;
+          if (available < bodyHeight) limits.set(i + 1, available);
+          right = left;
+        });
+        if (limits.size === previous) return body;
+      }
+    }
     let layout: Plan | undefined;
-    if (sheet?.postcode) {
-      // The front postcode has a dedicated band outside the body.
-      const body = vertical
-        ? (plan(1, height, radius, true, true) ??
-          plan(1, height, availableFromAddress, true))
-        : plan(1, width, height, false);
+    if (front) {
+      const body = frontBody();
       if (!body) return;
       const header = {
         size: zip.base,
@@ -559,7 +655,6 @@ export function typeset(
     });
 
     function draw(page: PDFPage, x: number, top: number) {
-      const postcode = sheet?.postcode;
       const horizontalLine = (
         text: string,
         left: number,
@@ -582,38 +677,15 @@ export function typeset(
           -(postcode.top * 72) / 25.4,
           header.size,
         );
-      // Coordinates are local to the upright label, with y decreasing downwards.
-      const mm = 72 / 25.4;
-      const belowZip = postcode
-        ? -postcode.top * mm - fullHeight * header.size - sizes.address
-        : top;
-      const clearTop = (left: number, right: number) => {
-        if (!sheet || !postcode) return top;
-        const landscape = sheet.envelopeWidth > sheet.envelopeHeight;
-        const intersects = landscape
-          ? right >
-            (sheet.envelopeWidth - sheet.left - sheet.cancellation.width) * mm
-          : left < (sheet.cancellation.width - sheet.left) * mm;
-        return intersects
-          ? Math.min(belowZip, (sheet.top - sheet.cancellation.height) * mm)
-          : belowZip;
-      };
       const middle = x + width / 2;
-      const recipientSpan = choices.reduce(
-        (total, option, i) =>
-          total + (fields[i].group === recipient ? option.used : 0),
-        0,
-      );
-      const breaks = fields.filter(
-        (f, i) => i > 1 && f.group !== fields[i - 1].group,
-      ).length;
+      const recipientSpan = recipientSpanOf(choices.slice(1));
       if (!vertical) {
         let cursor = postcode ? belowZip : top - (height - used) / 2;
         const space = postcode
           ? Math.min(
-              height - used,
+              bodyHeight - used,
               Math.max(0, height * 0.55 - used + recipientSpan / 2),
-            ) / Math.max(1, breaks)
+            ) / breaks
           : 0;
         choices.forEach((option, i) => {
           if (postcode && i === 0) {
@@ -636,28 +708,8 @@ export function typeset(
                   : fields[i].group === 2
                     ? 0.24
                     : 0);
-            if (postcode) {
-              const field = fields[i];
-              if (field.group === recipient) {
-                const prefix =
-                  field.titleStart === 0 && field.title && line[0].index === 0
-                    ? advance(field.text.slice(0, field.titleEnd)) *
-                      roleSize(option.size)
-                    : 0;
-                left = Math.max(safeEdge, x + (slack - prefix) / 2);
-              } else {
-                const offset =
-                  field.group === 2
-                    ? width * 0.12
-                    : field.field === "住所2"
-                      ? option.size
-                      : 0;
-                left =
-                  middle -
-                  radius +
-                  Math.min(offset, availableFromAddress - width + slack);
-              }
-            }
+            if (postcode)
+              left = frontLeft(fields[i], line, option.size, width - slack);
             if (postcode)
               cursor = Math.min(cursor, clearTop(left, left + width - slack));
             for (const run of lineRuns) {
@@ -677,18 +729,7 @@ export function typeset(
       }
       let right = x + used + (width - used) * (sender ? 0.5 : 0.66);
       let space = 0;
-      if (postcode) {
-        right = middle + radius + choices[1].step / 2;
-        const occupied = choices
-          .slice(1)
-          .reduce(
-            (sum, option, i) => sum + option.used + (i ? gap(i + 1) : 0),
-            0,
-          );
-        space =
-          Math.max(0, right - middle - occupied + recipientSpan / 2) /
-          Math.max(1, breaks);
-      }
+      if (postcode) ({ right, space } = columnGeometry(choices.slice(1)));
       if (!postcode)
         horizontalLine(
           zip.text,
@@ -712,7 +753,7 @@ export function typeset(
           });
           const spare = Math.max(
             0,
-            height -
+            bodyHeight -
               header.used -
               cells.reduce((sum, item) => sum + item.cell, 0),
           );
@@ -740,7 +781,7 @@ export function typeset(
             );
             // Keep each column inside the bottom margin even on short envelopes.
             cursor = Math.max(
-              top - spare,
+              belowZip - spare,
               Math.min(edge, addressTop - indent * sizes.address),
             );
           } else {
