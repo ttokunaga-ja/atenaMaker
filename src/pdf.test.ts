@@ -236,3 +236,47 @@ test("kaku 2 uses A4 without any trimming or scaling", async () => {
     spy.mockRestore();
   }
 });
+
+test.each([true, false])(
+  "large envelopes scale text and anchor the postcode independently (vertical %s)",
+  async (vertical) => {
+    localFonts();
+    const spy = vi.spyOn(PDFPage.prototype, "drawText");
+    try {
+      const { labels } = await generate(
+        [
+          row,
+          {
+            ...row,
+            住所1: row.住所1.repeat(3),
+            法人名: "株式会社東京商事",
+            部署名: "営業部",
+          },
+        ],
+        { ...defaults, envelope: "角形2号", vertical },
+      );
+      expect(labels[0].find((m) => m.field === "氏名")!.size).toBeGreaterThan(
+        30,
+      );
+      expect(labels[0].find((m) => m.field === "住所1")!.size).toBeGreaterThan(
+        20,
+      );
+      const calls = spy.mock.calls.filter(([t]) => t === "〒012-3456");
+      expect(calls).toHaveLength(2);
+      for (const [text, o] of calls) {
+        const size = o!.size!,
+          font = o!.font!;
+        expect(size).toBeGreaterThan(16);
+        expect(
+          ((o!.x! + font.widthOfTextAtSize(text, size)) * 25.4) / 72,
+        ).toBeCloseTo(205);
+        expect(
+          ((-o!.y! - font.heightAtSize(size, { descender: false })) * 25.4) /
+            72,
+        ).toBeCloseTo(5);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  },
+);

@@ -22,7 +22,14 @@ import pasteArt from "./workflow/paste.webp";
 import { useState, useEffectEvent, useEffect, useRef, useMemo } from "react";
 import { readCsv, errors, hasHonorific, lineOf, type Row } from "./csv";
 import { generate, type Output } from "./pdf";
-import { defaults, papers, envelopes, sheetFor, type Settings } from "./sheet";
+import {
+  defaults,
+  papers,
+  envelopes,
+  scaledSize,
+  sheetFor,
+  type Settings,
+} from "./sheet";
 const steps = [
   ["入力", inputArt],
   ["印刷", printArt],
@@ -518,7 +525,7 @@ export default function Print() {
               : [14, 16, 18, 20, 22, 24, 26]
             ).map((n) => (
               <option key={n} value={n}>
-                {n} pt
+                {scaledSize(n, sheet.textScale)} pt
               </option>
             ))}
           </TextField>

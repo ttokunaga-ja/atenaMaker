@@ -89,6 +89,7 @@ export async function generate(
         settings.vertical,
         settings.size,
         settings.back,
+        sheet.textScale,
       );
       if (!layout)
         throw Error(
@@ -138,6 +139,10 @@ export async function generate(
       page!,
       ((sheet.labelWidth - sheet.contentWidth) / 2 + pad) * pt,
       -((sheet.labelHeight - sheet.contentHeight) / 2 + pad) * pt,
+      sheet.postcode && {
+        right: sheet.postcode.right * pt,
+        top: -sheet.postcode.top * pt,
+      },
     );
     page!.pushOperators(popGraphicsState());
     labels.push(layout.metrics);

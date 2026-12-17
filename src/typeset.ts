@@ -1,3 +1,4 @@
+import { scaledSize } from "./sheet";
 import { degrees, type PDFFont, type PDFPage } from "pdf-lib";
 import { honorific, displayZip, type Row } from "./csv";
 
@@ -303,6 +304,7 @@ export function typeset(
   vertical: boolean,
   size: number,
   sender = false,
+  scale = 1,
 ) {
   if (!(width > 0 && height > 0 && size > 0)) return;
 
@@ -318,6 +320,11 @@ export function typeset(
   };
   function compose(organization: boolean) {
     const fields = fieldsFor(row, size, organization, sender);
+    const scaled = (pt: number) => scaledSize(pt, scale);
+    for (const field of fields) {
+      field.base = scaled(field.base);
+      field.max = scaled(field.max);
+    }
     const zip = fields[0];
     const gap = (i: number) =>
       i > 0 && fields[i].group !== fields[i - 1].group
@@ -325,7 +332,7 @@ export function typeset(
           ? 1.2
           : 3.5
         : 0;
-    const roleBase = sender ? 8.5 : 12;
+    const roleBase = sender ? 8.5 : scaled(12);
     const roleSize = (size: number) => Math.min(size, roleBase);
     const isRole = (field: Field, index: number) =>
       field.title && index >= field.titleStart && index < field.titleEnd;
@@ -494,7 +501,12 @@ export function typeset(
       return field.titleStart === 0 ? [role, name] : [name, role];
     });
 
-    function draw(page: PDFPage, x: number, top: number) {
+    function draw(
+      page: PDFPage,
+      x: number,
+      top: number,
+      postcode?: { right: number; top: number },
+    ) {
       const horizontalLine = (
         text: string,
         left: number,
@@ -507,9 +519,22 @@ export function typeset(
           x: left,
           y: lineTop - ascent * lineSize,
         });
+      const header = choices[0];
+      const zipWidth = advance(zip.text) * header.size;
+      if (postcode)
+        horizontalLine(
+          zip.text,
+          postcode.right - zipWidth,
+          postcode.top,
+          header.size,
+        );
       if (!vertical) {
         let cursor = top - (height - used) / 2;
         choices.forEach((option, i) => {
+          if (postcode && i === 0) {
+            cursor -= header.used;
+            return;
+          }
           cursor -= gap(i);
           for (const line of option.lines) {
             const lineRuns = runs(line, fields[i], option.size);
@@ -541,10 +566,14 @@ export function typeset(
         });
         return;
       }
-      const header = choices[0];
       let right = x + used + (width - used) * (sender ? 0.5 : 0.66);
-      const zipWidth = advance(zip.text) * header.size;
-      horizontalLine(zip.text, Math.max(x, right - zipWidth), top, header.size);
+      if (!postcode)
+        horizontalLine(
+          zip.text,
+          Math.max(x, right - zipWidth),
+          top,
+          header.size,
+        );
       choices.slice(1).forEach((option, offset) => {
         right -= gap(offset + 1);
         for (const line of option.lines) {
@@ -602,7 +631,7 @@ export function typeset(
   const normal = compose(!row.氏名);
   if (!row.氏名 || !row.役職名 || !(row.部署名 || row.法人名)) return normal;
   const name = normal?.metrics.find((m) => m.field === "氏名");
-  if (name && name.lines.length === 1 && name.size >= size) return normal;
+  if (name && name.lines.length === 1 && name.size >= name.base) return normal;
   const moved = compose(true);
   if (!normal || !moved) return moved ?? normal;
   const other = moved.metrics.find((m) => m.field === "氏名")!;

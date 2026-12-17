@@ -1,4 +1,5 @@
 import { pack, boundaries } from "./packing";
+export const stamp = { inset: 5, width: 22, height: 25 };
 export const papers = {
   A3: [297, 420],
   A4: [210, 297],
@@ -56,16 +57,23 @@ export const defaults: Settings = {
   font: "sans",
   size: 20,
 };
+export function scaledSize(points: number, scale: number) {
+  return Math.round(points * scale * 2) / 2;
+}
+
 export function sheetFor(settings: Settings) {
   const { paper, envelope, back, vertical } = settings;
   const [paperWidth, paperHeight] = papers[paper];
   const [envelopeWidth, envelopeHeight, fw, fh, bw, bh] = envelopes[envelope];
+  const [, , referenceWidth, referenceHeight] = envelopes.長形3号;
   const landscape = envelopeWidth > envelopeHeight;
   const [labelWidth, labelHeight] = back ? [bw, bh] : frontLabels[envelope];
   const left = back ? 8 : (envelopeWidth - labelWidth) / 2;
   const top = back
     ? envelopeHeight - bh - (landscape ? 5 : 10)
     : (envelopeHeight - labelHeight) / 2;
+  // Convert envelope margins to coordinates on the centered insert (mm).
+  const rightMargin = landscape ? stamp.inset + stamp.width + 5 : 8;
   const slots = pack(
     paperWidth,
     paperHeight,
@@ -81,6 +89,15 @@ export function sheetFor(settings: Settings) {
     envelope,
     envelopeWidth,
     envelopeHeight,
+    postcode: back
+      ? undefined
+      : {
+          right: labelWidth - Math.max(5, rightMargin - left),
+          top: Math.max(5, 12 - top),
+        },
+    textScale: back
+      ? 1
+      : Math.max(1, Math.sqrt((fw * fh) / (referenceWidth * referenceHeight))),
     contentWidth: back ? bw : fw,
     contentHeight: back ? bh : fh,
     labelWidth,

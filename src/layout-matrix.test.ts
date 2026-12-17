@@ -3,7 +3,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument } from "pdf-lib";
 import { expect, test } from "vitest";
 import { empty } from "./csv";
-import { envelopes } from "./sheet";
+import { defaults, sheetFor, envelopes } from "./sheet";
 import { typeset } from "./typeset";
 
 const simple = {
@@ -67,6 +67,11 @@ test.each(["Sans", "Serif"])(
               vertical,
               back ? 12 : 20,
               back,
+              sheetFor({
+                ...defaults,
+                back,
+                envelope: name as keyof typeof envelopes,
+              }).textScale,
             );
             // In the short dimension a protected run can legitimately exceed a column.
             if (!layout) {

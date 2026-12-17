@@ -149,3 +149,22 @@ test("all 176 layouts reach the maximum with safe boundaries", () => {
           }
         }
 });
+
+test("postcode clears the stamp and stays inside the centered insert", () => {
+  for (const envelope of Object.keys(envelopes) as (keyof typeof envelopes)[]) {
+    const s = sheetFor({ ...defaults, envelope });
+    const right = s.envelopeWidth - s.left - s.postcode!.right;
+    expect(right, envelope).toBeCloseTo(
+      Math.max(s.left + 5, s.envelopeWidth > s.envelopeHeight ? 32 : 8),
+    );
+    expect(s.top + s.postcode!.top, envelope).toBeCloseTo(
+      Math.max(s.top + 5, 12),
+    );
+    expect(s.postcode!.top + 12).toBeLessThan(
+      (s.labelHeight - s.contentHeight) / 2 + 4,
+    );
+    expect(
+      sheetFor({ ...defaults, envelope, back: true }).postcode,
+    ).toBeUndefined();
+  }
+});

@@ -14,7 +14,7 @@ import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { Output } from "./pdf";
 import type { Row } from "./csv";
-import { labelSize, cutPositions } from "./sheet";
+import { labelSize, cutPositions, stamp } from "./sheet";
 
 GlobalWorkerOptions.workerSrc = worker;
 
@@ -203,7 +203,7 @@ export default function Preview({
     envelope,
     !!currentRaster && !currentRaster.canvas,
   );
-  const stampInset = position(5, sheet.envelopeWidth);
+  const stampInset = position(stamp.inset, sheet.envelopeWidth);
   const stampPosition = landscape
     ? { right: stampInset }
     : { left: stampInset };
@@ -371,12 +371,12 @@ export default function Preview({
                       <Box
                         sx={{
                           position: "absolute",
-                          top: position(5, sheet.envelopeHeight),
+                          top: position(stamp.inset, sheet.envelopeHeight),
                           ...stampPosition,
                           zIndex: 1,
                           pointerEvents: "none",
-                          width: position(22, sheet.envelopeWidth),
-                          height: position(25, sheet.envelopeHeight),
+                          width: position(stamp.width, sheet.envelopeWidth),
+                          height: position(stamp.height, sheet.envelopeHeight),
                           border: "1px dashed #b6bfc4",
                         }}
                       />
