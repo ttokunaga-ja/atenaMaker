@@ -33,14 +33,14 @@ function localFonts() {
   });
 }
 
-test("embeds Japanese text on 100 A4 pages for 100 long 3 front labels", async () => {
+test("embeds Japanese text on 50 A4 pages for 100 long 3 front labels", async () => {
   localFonts();
   const { bytes } = await generate(
     Array.from({ length: 100 }, () => row),
     settings,
   );
   const pdf = await PDFDocument.load(bytes);
-  expect(pdf.getPageCount()).toBe(100);
+  expect(pdf.getPageCount()).toBe(50);
   expect(pdf.getPage(0).getWidth()).toBeCloseTo((210 * 72) / 25.4);
   expect(pdf.getPage(0).getHeight()).toBeCloseTo((297 * 72) / 25.4);
   expect(new TextDecoder().decode(bytes)).toContain("/FontFile");
@@ -203,12 +203,35 @@ test("corner guides stop at occupied slots on last page", async () => {
     const last = spy.mock.calls
       .slice(-2)
       .map(([line]) =>
-        [line.start.x, line.start.y].map((a) => Math.round((a * 25.4) / 72)),
+        [line.start.x, line.start.y].map((a) => (a * 25.4) / 72),
       );
     expect(last).toEqual([
-      [90, 0],
-      [0, 215],
+      [expect.closeTo(257 / 3, 6), 0],
+      [0, expect.closeTo(238, 6)],
     ]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("kaku 2 uses A4 without any trimming or scaling", async () => {
+  localFonts();
+  const spy = vi.spyOn(PDFPage.prototype, "drawLine");
+  try {
+    const { bytes, sheet } = await generate([row], {
+      ...defaults,
+      envelope: "角形2号",
+    });
+    expect(sheet).toMatchObject({
+      left: 15,
+      top: 17.5,
+      labelWidth: 210,
+      labelHeight: 297,
+    });
+    const [page] = (await PDFDocument.load(bytes)).getPages();
+    expect((page.getWidth() * 25.4) / 72).toBeCloseTo(210);
+    expect((page.getHeight() * 25.4) / 72).toBeCloseTo(297);
+    expect(spy).not.toHaveBeenCalled();
   } finally {
     spy.mockRestore();
   }

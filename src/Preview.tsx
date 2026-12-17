@@ -14,7 +14,7 @@ import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { Output } from "./pdf";
 import type { Row } from "./csv";
-import { cutPositions, slotAt } from "./sheet";
+import { labelSize, cutPositions, slotAt } from "./sheet";
 
 GlobalWorkerOptions.workerSrc = worker;
 
@@ -430,15 +430,16 @@ export default function Preview({
                 <ToggleButton value="center">通常配置</ToggleButton>
               </ToggleButtonGroup>
               <Typography variant="body2">
-                ラベル　{sheet.labelWidth} × {sheet.labelHeight} mm
+                ラベル　{labelSize(sheet)}
               </Typography>
               <Typography variant="body2">
                 1枚あたり最大 {sheet.faces} 面
               </Typography>
               {cuts && (
                 <Typography variant="body2">
-                  このページの裁断位置　縦 {cuts.x.length} 本・横{" "}
-                  {cuts.y.length} 本
+                  {cuts.x.length || cuts.y.length
+                    ? `このページの裁断位置　縦 ${cuts.x.length} 本・横 ${cuts.y.length} 本`
+                    : "裁断不要"}
                 </Typography>
               )}
               <Typography variant="body2">
@@ -504,8 +505,8 @@ export default function Preview({
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {sheet.back
-                ? `ラベル ${sheet.labelWidth} × ${sheet.labelHeight} mm（左から ${format(sheet.left)} mm、下から ${format(sheet.envelopeHeight - sheet.top - sheet.labelHeight)} mm）`
-                : "表面全体に貼付"}
+                ? `ラベル ${labelSize(sheet)}（左から ${format(sheet.left)} mm、下から ${format(sheet.envelopeHeight - sheet.top - sheet.labelHeight)} mm）`
+                : `ラベル ${labelSize(sheet)}（表面中央）`}
             </Typography>
             <Typography variant="body2" color="text.secondary">
               用紙 {sheet.paperWidth} × {sheet.paperHeight} mm・{sheet.faces}{" "}

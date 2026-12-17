@@ -5,6 +5,7 @@ import {
   papers,
   sheetFor,
   slotAt,
+  labelSize,
   cutPositions,
   type Settings,
   type Sheet,
@@ -59,7 +60,7 @@ export async function generate(
       (paper) => sheetFor({ ...settings, paper }).faces > 0,
     );
     throw Error(
-      `${settings.paper}では${sheet.envelope}のラベル（${sheet.labelWidth} × ${sheet.labelHeight} mm）が印刷領域に収まりません。用紙を${options.join("・")}に変更してください。`,
+      `${settings.paper}では${sheet.envelope}のラベル（${labelSize(sheet)}）が印刷領域に収まりません。用紙を${options.join("・")}に変更してください。`,
     );
   }
   const response = await fetch(fonts[settings.font]);

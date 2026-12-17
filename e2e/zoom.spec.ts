@@ -64,7 +64,8 @@ test("fit, dimension-dependent zoom limits and internal scrolling", async ({
   const canvas = page.locator("canvas"),
     inc = page.getByLabel("プレビューを拡大"),
     dec = page.getByLabel("プレビューを縮小");
-  const width = () => canvas.evaluate((c) => c.getBoundingClientRect().width);
+  const width = () =>
+    canvas.evaluate((c) => c.parentElement!.getBoundingClientRect().width);
   for (const [w, h] of [
     [1280, 813],
     [320, 640],
@@ -76,6 +77,20 @@ test("fit, dimension-dependent zoom limits and internal scrolling", async ({
       await expect(canvas).toBeVisible();
       const envelope = name === "封筒プレビュー";
       const base = await width();
+      const bounds = await canvas.evaluate((c) => {
+        const outer = c.parentElement!.getBoundingClientRect();
+        const label = c.getBoundingClientRect();
+        return [
+          label.width / outer.width,
+          label.height / outer.height,
+          (label.left - outer.left) / outer.width,
+          (label.top - outer.top) / outer.height,
+        ];
+      });
+      const expected = envelope
+        ? [99 / 120, 210 / 235, 10.5 / 120, 12.5 / 235]
+        : [1, 1, 0, 0];
+      bounds.forEach((value, i) => expect(value).toBeCloseTo(expected[i], 3));
       if (w === 1280) {
         expect(base).toBeGreaterThan(envelope ? 240 : 355);
         const bottom = await canvas.evaluate(

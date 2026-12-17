@@ -27,11 +27,11 @@ test("the envelope shows exactly the corresponding sheet pixels across columns, 
   // A3 portrait, long 4 front, corners first in a 3 x 2 grid, in mm.
   const positions = [
     [0, 0],
-    [207, 0],
-    [0, 215],
-    [207, 215],
-    [90, 0],
-    [90, 215],
+    [297 - 257 / 3, 0],
+    [0, 238],
+    [297 - 257 / 3, 238],
+    [257 / 3, 0],
+    [257 / 3, 238],
     [0, 0],
   ];
   for (const [i, [x, y]] of positions.entries()) {
@@ -49,16 +49,16 @@ test("the envelope shows exactly the corresponding sheet pixels across columns, 
         const sheet = c as HTMLCanvasElement;
         const scale = (72 / 25.4) * 1.6;
         const crop = document.createElement("canvas");
-        crop.width = Math.ceil(90 * scale);
-        crop.height = Math.ceil(205 * scale);
+        crop.width = Math.ceil((257 / 3) * scale);
+        crop.height = Math.ceil(182 * scale);
         crop
           .getContext("2d")!
           .drawImage(
             sheet,
             x * scale,
             y * scale,
-            90 * scale,
-            205 * scale,
+            (257 / 3) * scale,
+            182 * scale,
             0,
             0,
             crop.width,
@@ -88,7 +88,7 @@ test("the same selected addresses can be used on both sides", async ({
     ),
   });
   await page.getByText("寸法と文字サイズ").click();
-  await expect(page.getByText("表面全体に貼付")).toBeVisible();
+  await expect(page.getByText("ラベル 99 × 210 mm（表面中央）")).toBeVisible();
   await page.getByText(/出力対象を選ぶ/).click();
   await page.getByLabel(/2行目/).uncheck();
   await page.getByRole("button", { name: "次のラベル" }).click();

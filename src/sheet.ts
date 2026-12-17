@@ -20,6 +20,21 @@ export const envelopes = {
   角形8号: [119, 197, 85, 110, 45, 70],
 } as const;
 
+// Width and height of one insert after folding, in envelope orientation.
+const frontLabels = {
+  長形3号: [99, 210],
+  長形4号: [257 / 3, 182],
+  長形40号: [74.25, 210],
+  洋形長3号: [210, 99],
+  洋形2号: [148, 105],
+  洋形4号: [210, 99],
+  角形2号: papers.A4,
+  角形3号: papers.B5,
+  角形A4号: papers.A4,
+  角形6号: papers.A5,
+  角形8号: [257 / 3, 182],
+} as const satisfies Record<keyof typeof envelopes, readonly [number, number]>;
+
 export type Settings = {
   edge: boolean;
   paper: keyof typeof papers;
@@ -45,10 +60,11 @@ export function sheetFor(settings: Settings) {
   const [paperWidth, paperHeight] = papers[paper];
   const [envelopeWidth, envelopeHeight, fw, fh, bw, bh] = envelopes[envelope];
   const landscape = envelopeWidth > envelopeHeight;
-  const labelWidth = back ? bw : envelopeWidth;
-  const labelHeight = back ? bh : envelopeHeight;
-  const left = back ? 8 : 0;
-  const top = back ? envelopeHeight - bh - (landscape ? 5 : 10) : 0;
+  const [labelWidth, labelHeight] = back ? [bw, bh] : frontLabels[envelope];
+  const left = back ? 8 : (envelopeWidth - labelWidth) / 2;
+  const top = back
+    ? envelopeHeight - bh - (landscape ? 5 : 10)
+    : (envelopeHeight - labelHeight) / 2;
   const margin = settings.edge ? 0 : 16;
   const columns = Math.floor((paperWidth - margin) / labelWidth);
   const rows = Math.floor((paperHeight - margin) / labelHeight);
@@ -82,6 +98,14 @@ export function sheetFor(settings: Settings) {
   };
 }
 export type Sheet = ReturnType<typeof sheetFor>;
+
+export function labelSize(sheet: Sheet) {
+  return (
+    [sheet.labelWidth, sheet.labelHeight]
+      .map((v) => Number(v.toFixed(2)))
+      .join(" × ") + " mm"
+  );
+}
 
 // The last column and row absorb the gap before them, leaving two factory edges at each corner.
 export function slotAt(s: Sheet, slot: number) {

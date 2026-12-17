@@ -146,8 +146,8 @@ test("paper and direction changes update preview and downloaded pages", async ({
   await page.getByRole("button", { name: "横書き" }).click();
   await page.getByText("詳細設定").click();
   for (const [paper, w, h, pages] of [
-    ["A4", 210, 297, 3],
-    ["A3", 297, 420, 2],
+    ["A4", 210, 297, 2],
+    ["A3", 297, 420, 1],
     ["A5", 148, 210, 3],
     ["B5", 182, 257, 3],
   ] as const) {
@@ -219,17 +219,19 @@ test("paper edges fit a large label without changing its physical size", async (
   await page.goto("/");
   await page.locator("input[type=file]").setInputFiles("public/sample.csv");
   await page.getByLabel("封筒の規格").selectOption("角形2号");
-  await expect(page.getByRole("alert")).toContainText("用紙をA3に変更");
-  await page.getByLabel("封筒の規格").selectOption("長形4号");
-  await page.getByLabel("用紙サイズ").selectOption("A5");
+
   await page.getByRole("tab", { name: "用紙配置" }).click();
+  await expect(
+    page.getByText("ラベル　210 × 297 mm", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("裁断不要")).toBeVisible();
   await expect(page.getByText("1 / 3 ページ")).toBeVisible();
   await page.getByRole("button", { name: "次へ", exact: true }).click();
   await expect(page.getByText("2 / 3 ページ")).toBeVisible();
   await page.getByRole("button", { name: "通常配置" }).click();
   await expect(page.getByRole("alert")).toContainText("収まりません");
   await expect(page.getByRole("link", { name: "PDFを保存" })).toHaveCount(0);
-  await page.getByLabel("用紙サイズ").selectOption("A4");
+  await page.getByLabel("用紙サイズ").selectOption("A3");
   await expect(page.locator("canvas")).toBeVisible();
   await page.getByRole("tab", { name: "封筒プレビュー" }).click();
   await expect(page.getByText("2 / 3 枚目")).toBeVisible();
