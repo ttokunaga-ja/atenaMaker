@@ -78,8 +78,8 @@ jobs:
       - name: Verify HTTPS and deployed assets
         run: |
           for _ in {1..30}; do
-            if [ "$(curl -fsS --max-time 10 "https://atena.takumi-tokunaga.com/revision.txt?$GITHUB_SHA")" = "$GITHUB_SHA" ]; then
-              node scripts/verify-production.mjs
+            if [ "$(curl -fsS --max-time 10 "https://atena.takumi-tokunaga.com/revision.txt?$GITHUB_SHA")" = "$GITHUB_SHA" ] &&
+              node scripts/verify-production.mjs; then
               exit 0
             fi
             sleep 5
