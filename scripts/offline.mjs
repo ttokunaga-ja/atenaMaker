@@ -1,8 +1,10 @@
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { pages } from "./site-pages.mjs";
+const documents = new Map(pages.map(({ path, file }) => [path, "/" + file]));
 const assets = readdirSync("dist/assets").map((f) => "/assets/" + f);
 const common = [
-  "/",
+  ...documents.keys(),
   "/sample.csv",
   "/third-party-licenses.txt",
   "/fonts/OFL-Sans.txt",
@@ -24,7 +26,7 @@ const hash = createHash("sha256").update(worker);
 for (const file of [...common, ...print, ...builder])
   hash
     .update(file)
-    .update(readFileSync(file === "/" ? "dist/index.html" : "dist" + file));
+    .update(readFileSync("dist" + (documents.get(file) ?? file)));
 writeFileSync(
   "dist/sw.js",
   'const version="atena-' +

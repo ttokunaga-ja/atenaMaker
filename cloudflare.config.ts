@@ -7,6 +7,9 @@ export default defineConfig({
     workersDev: false,
     previewUrls: false,
     domains: ["atena.takumi-tokunaga.com"],
-    assets: { notFoundHandling: "single-page-application" },
+    assets: {
+      notFoundHandling: "404-page",
+      htmlHandling: "drop-trailing-slash",
+    },
   },
 });

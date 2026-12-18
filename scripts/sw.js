@@ -33,11 +33,7 @@ self.addEventListener("fetch", (event) => {
     url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.search)
     return;
-  const file =
-    req.mode === "navigate" &&
-    ["/", "/csv", "/guide", "/terms", "/privacy"].includes(url.pathname)
-      ? "/"
-      : url.pathname;
+  const file = url.pathname;
   if (known.has(file))
     event.respondWith(
       caches

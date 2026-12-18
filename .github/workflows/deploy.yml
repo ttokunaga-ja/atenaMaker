@@ -70,7 +70,7 @@ jobs:
           output=.cloudflare/output/v1/workers
           test "$(ls -A "$output")" = default
           test "$(cat "$output/default/assets/revision.txt")" = "$GITHUB_SHA"
-          jq -e '.name == "atena-maker" and .domains == ["atena.takumi-tokunaga.com"] and (.triggers // []) == [] and .workersDev == false and .previewUrls == false and .assets.notFoundHandling == "single-page-application"' "$output/default/worker.config.json"
+          jq -e '.name == "atena-maker" and .domains == ["atena.takumi-tokunaga.com"] and (.triggers // []) == [] and .workersDev == false and .previewUrls == false and .assets.notFoundHandling == "404-page" and .assets.htmlHandling == "drop-trailing-slash"' "$output/default/worker.config.json"
       - run: node_modules/.bin/cf deploy --prebuilt
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

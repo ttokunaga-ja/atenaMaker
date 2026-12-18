@@ -4,7 +4,7 @@
   "scripts": {
     "test": "vitest run src",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/offline.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/prerender.mjs && node scripts/offline.mjs",
     "preview": "vite preview",
     "e2e": "playwright test"
   },
