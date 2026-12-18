@@ -17,6 +17,11 @@ import { theme } from "./theme";
 const Print = lazy(() => import("./Print"));
 const Builder = lazy(() => import("./Builder"));
 const path = location.pathname.replace(/\/$/, "") || "/";
+const adSlot =
+  path === "/csv"
+    ? import.meta.env.VITE_ADSENSE_SLOT_CSV
+    : import.meta.env.VITE_ADSENSE_SLOT;
+const placementSlot = /^[0-9]{10}$/.test(adSlot ?? "") ? adSlot : undefined;
 const pages = {
   "/": "宛名PDF",
   "/csv": "CSV作成",
@@ -141,6 +146,7 @@ root.render(
         </Suspense>
         {(path === "/" || path === "/csv") && (
           <Box
+            data-ad-slot={placementSlot}
             data-ad-placement={path === "/" ? "home" : "csv"}
             sx={{
               display: "grid",

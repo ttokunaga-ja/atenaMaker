@@ -37,7 +37,7 @@ npm run preview
 
 ## 本番配信
 
-[宛名PDF](https://atena.takumi-tokunaga.com/) と [CSV作成](https://atena.takumi-tokunaga.com/csv) は Worker `atena-maker` の Static Assets で配信します。配信元は `dist/` のみです。カスタムドメインのDNSと証明書はCloudflareが管理します。トップとCSV作成の末尾には空の広告配置領域だけがあり、広告や解析用のスクリプトは読み込みません。
+[宛名PDF](https://atena.takumi-tokunaga.com/) と [CSV作成](https://atena.takumi-tokunaga.com/csv) は Worker `atena-maker` の Static Assets で配信します。配信元は `dist/` のみです。カスタムドメインのDNSと証明書はCloudflareが管理します。トップとCSV作成の末尾には空の広告配置領域だけがあり、広告、同意管理、解析用のスクリプトは読み込みません。GitHub のリポジトリ変数 `VITE_ADSENSE_SLOT` と `VITE_ADSENSE_SLOT_CSV` は各広告枠の識別に使います。
 
 - 初回および手動配信は `gh workflow run deploy.yml --ref main` で開始し、`gh run watch <実行ID> --exit-status` で確認します。
 - リポジトリ変数 `AUTO_DEPLOY` が `true` の間は main への Push でも配信します。PR は検証のみです。production 環境の対象は main に限定し、`CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` を設定します。

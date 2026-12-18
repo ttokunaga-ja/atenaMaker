@@ -16,6 +16,18 @@ test("only the two tools have a collapsed, centered placement below the content"
       "data-ad-placement",
       path === "/" ? "home" : "csv",
     );
+    const configuredId =
+      path === "/"
+        ? process.env.VITE_ADSENSE_SLOT
+        : process.env.VITE_ADSENSE_SLOT_CSV;
+    if (configuredId && /^[0-9]{10}$/.test(configuredId)) {
+      await expect(slot).toHaveAttribute("data-ad-slot", configuredId);
+    }
+    await expect(
+      page.locator(
+        'script[src*="googlesyndication"], script[src*="fundingchoicesmessages"]',
+      ),
+    ).toHaveCount(0);
     await expect(slot).toBeHidden();
     await slot.evaluate((el) => {
       const sample = document.createElement("div");
@@ -28,4 +40,17 @@ test("only the two tools have a collapsed, centered placement below the content"
     await expect(slot).toBeHidden();
     await page.emulateMedia({ media: "screen" });
   }
+});
+
+test("the print example and privacy information are available on their own pages", async ({
+  page,
+}) => {
+  await page.goto("/guide");
+  await expect(
+    page.getByRole("heading", { name: "長形3号で試し刷り" }),
+  ).toBeVisible();
+  await page.goto("/privacy");
+  await expect(
+    page.getByRole("link", { name: "運営サイトの広告・プライバシー方針" }),
+  ).toHaveAttribute("href", "https://takumi-tokunaga.com/privacy/");
 });

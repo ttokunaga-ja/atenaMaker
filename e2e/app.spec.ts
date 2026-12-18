@@ -2,7 +2,11 @@ import { observeCache } from "./offline";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
-test("CSV creation, offline lookup and printing", async ({ page, context }) => {
+test("CSV creation, offline lookup and printing", async ({
+  page,
+  context,
+  baseURL,
+}) => {
   const waitForCache = await observeCache(page);
   const requests: string[] = [];
   context.on("request", (r) => {
@@ -57,7 +61,7 @@ test("CSV creation, offline lookup and printing", async ({ page, context }) => {
   expect(
     requests.every(
       (s) =>
-        s.startsWith("GET http://localhost:4173/") &&
+        s.startsWith(`GET ${baseURL}/`) &&
         !s.includes("?") &&
         !s.includes("1000001") &&
         !s.includes("%E8%A6%8B"),

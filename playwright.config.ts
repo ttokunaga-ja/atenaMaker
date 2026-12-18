@@ -3,10 +3,10 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 60000,
   expect: { timeout: 14000 },
-  use: { baseURL: "http://localhost:4173" },
+  use: { baseURL: "http://127.0.0.1:4187" },
   webServer: {
-    command: "npm run preview -- --port 4173 --strictPort",
-    url: "http://localhost:4173",
+    command: "npm run preview -- --host 127.0.0.1 --port 4187 --strictPort",
+    url: "http://127.0.0.1:4187",
   },
   projects: [
     { name: "chrome", use: { browserName: "chromium", channel: "chrome" } },

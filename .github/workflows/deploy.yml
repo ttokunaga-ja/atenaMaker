@@ -23,8 +23,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          VITE_ADSENSE_SLOT: ${{ vars.VITE_ADSENSE_SLOT }}
+          VITE_ADSENSE_SLOT_CSV: ${{ vars.VITE_ADSENSE_SLOT_CSV }}
       - run: npx playwright install --with-deps firefox webkit
       - run: npm run e2e
+        env:
+          VITE_ADSENSE_SLOT: ${{ vars.VITE_ADSENSE_SLOT }}
+          VITE_ADSENSE_SLOT_CSV: ${{ vars.VITE_ADSENSE_SLOT_CSV }}
       - run: echo "$GITHUB_SHA" > dist/revision.txt
       - run: node_modules/.bin/cf deploy dist --dry-run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
