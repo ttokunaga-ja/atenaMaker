@@ -1,3 +1,4 @@
+import type { AddressBook } from "./useAddressBook";
 import {
   Alert,
   Box,
@@ -126,17 +127,29 @@ function Workflow() {
   );
 }
 
-export default function Print() {
-  const [rows, setRows] = useState<Row[]>([]),
-    [excluded, setExcluded] = useState(new Set<Row>()),
-    [settings, setSettings] = useState(defaults);
+export default function Print({
+  book,
+  edit,
+}: {
+  book: AddressBook;
+  edit: () => void;
+}) {
+  const {
+    rows,
+    file,
+    settings,
+    setSettings,
+    excluded,
+    setExcluded,
+    previewRow,
+    setPreviewRow,
+  } = book;
   const sheet = sheetFor(settings);
   const [expanded, setExpanded] = useState(false);
-  const [previewRow, setPreviewRow] = useState<Row>();
+
   const [view, setView] = useState<"envelope" | "paper">("envelope");
   const [error, setError] = useState(""),
     [output, setOutput] = useState<Output>(),
-    [file, setFile] = useState(""),
     [loading, setLoading] = useState(false);
   const input = useRef<HTMLInputElement>(null),
     version = useRef(0);
@@ -181,7 +194,10 @@ export default function Print() {
     window.addEventListener("dragleave", leave, options);
     window.addEventListener("drop", drop, options);
     window.addEventListener("dragend", clear, options);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      version.current++;
+    };
   }, []);
   const issues = useMemo(() => rows.map(errors), [rows]);
   const selected = useMemo(
@@ -193,32 +209,34 @@ export default function Print() {
     change();
     setSettings((prev) => ({ ...prev, back, size: back ? 12 : defaults.size }));
   }
+  function canDiscard() {
+    return (
+      !book.dirty ||
+      window.confirm("一覧と入力中の未保存の変更を破棄しますか？")
+    );
+  }
   function reset() {
-    setDropError("");
+    if (!canDiscard()) return;
     version.current++;
-    setFile("");
-    setRows([]);
-    setPreviewRow(undefined);
+    book.replace([], "");
+    setDropError("");
+    setLoading(false);
     setView("envelope");
     switchSide(false);
-    setExcluded(new Set());
-    setError("");
-    setOutput(undefined);
-    setLoading(false);
   }
   async function load(f?: File) {
-    if (!f) return;
-    reset();
-    const id = version.current;
+    if (!f || !canDiscard()) return;
+    const id = ++version.current;
+    setDropError("");
     setLoading(true);
     try {
       const data = await readCsv(f);
-      if (id === version.current) {
-        setRows(data);
-        setFile(f.name);
-      }
+      if (id !== version.current) return;
+      book.replace(data, f.name);
+      setView("envelope");
+      switchSide(false);
     } catch (e) {
-      if (id === version.current) setError((e as Error).message);
+      if (id === version.current) setDropError((e as Error).message);
     } finally {
       if (id === version.current) setLoading(false);
     }
@@ -365,9 +383,14 @@ export default function Print() {
           flexWrap="wrap"
           alignItems="center"
           useFlexGap
-          gap={1.5}
+          gap={1}
         >
-          <Stack direction="row" alignItems="center" sx={{ minWidth: 0 }}>
+          <Stack
+            direction="row"
+            flexWrap="wrap"
+            alignItems="center"
+            sx={{ minWidth: 0 }}
+          >
             <Button
               variant="outlined"
               onClick={() => input.current?.click()}
@@ -377,8 +400,9 @@ export default function Print() {
                 overflowWrap: "anywhere",
               }}
             >
-              {file}
+              {file || "CSVを開く"}
             </Button>
+            <Button onClick={edit}>住所録を編集</Button>
             <Button onClick={reset}>クリア</Button>
           </Stack>
           <ToggleButtonGroup
@@ -395,6 +419,7 @@ export default function Print() {
           </ToggleButtonGroup>
           <TextField
             id="envelope"
+            sx={{ width: "14.5em", maxWidth: "100%" }}
             label="封筒の規格"
             select
             slotProps={{ select: { native: true } }}
@@ -410,12 +435,13 @@ export default function Print() {
           >
             {Object.entries(envelopes).map(([name, [w, h]]) => (
               <option key={name} value={name}>
-                {name}（{w} × {h} mm）
+                {name} {w}×{h} mm
               </option>
             ))}
           </TextField>
           <TextField
             id="print-paper"
+            sx={{ width: "12.5em", maxWidth: "100%" }}
             label="用紙サイズ"
             select
             slotProps={{ select: { native: true } }}
@@ -430,7 +456,7 @@ export default function Print() {
           >
             {Object.entries(papers).map(([key, [w, h]]) => (
               <option key={key} value={key}>
-                {key === "B5" ? "JIS B5" : key}（{w} × {h} mm）
+                {key === "B5" ? "JIS B5" : key} {w}×{h} mm
               </option>
             ))}
           </TextField>
@@ -615,7 +641,8 @@ export default function Print() {
               }
               label={
                 <>
-                  {lineOf(r)}行目　{personName(r) || r.法人名}
+                  {lineOf(r) ? lineOf(r) + "行目" : i + 1 + "件目"}　
+                  {personName(r) || r.法人名}
                   {issues[i].length > 0 && (
                     <Typography component="span" color="error.main">
                       {" "}

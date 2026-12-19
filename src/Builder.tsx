@@ -1,3 +1,4 @@
+import type { AddressBook } from "./useAddressBook";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   empty,
@@ -83,8 +84,16 @@ function cleanInput(input: HTMLInputElement) {
   return value;
 }
 
-export default function Builder() {
-  const [rows, setRows] = useState<Row[]>([]);
+export default function Builder({
+  book,
+  active,
+  print,
+}: {
+  book: AddressBook;
+  active: boolean;
+  print: () => void;
+}) {
+  const { rows, savedDirty, setSavedDirty, draftDirty, setDraftDirty } = book;
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState(empty);
   const [actions, setActions] = useState<{
@@ -95,8 +104,7 @@ export default function Builder() {
   const [wholeAddress, setWholeAddress] = useState(false);
   const [address, setAddress] = useState<Address>(blankAddress);
   const [number, setNumber] = useState("");
-  const [savedDirty, setSavedDirty] = useState(false);
-  const [draftDirty, setDraftDirty] = useState(false);
+
   const [importError, setImportError] = useState("");
   const [messages, setMessages] = useState<string[]>([]);
   const [suggestions, setSuggestions] = useState<
@@ -120,15 +128,13 @@ export default function Builder() {
   });
   const formRef = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    if (!savedDirty && !draftDirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [savedDirty, draftDirty]);
+  useEffect(
+    () => () => {
+      importId.current++;
+      searchId.current++;
+    },
+    [active],
+  );
 
   const company = kind.startsWith("法人");
   const person = kind !== "法人";
@@ -201,10 +207,9 @@ export default function Builder() {
     });
   }
 
-  function updateRows(updated: Row[]) {
+  function updateRows(updated: Row[], edited: number | null = null) {
     importId.current++;
-    setRows(updated);
-    setSavedDirty(true);
+    book.update(updated, edited);
   }
 
   function applyAddress(candidate: Address) {
@@ -251,9 +256,7 @@ export default function Builder() {
     try {
       const imported = await readCsv(file);
       if (request !== importId.current) return;
-      setRows(imported);
-      setSavedDirty(false);
-      openRow();
+      book.replace(imported, file.name);
     } catch (error) {
       if (request === importId.current)
         setImportError(
@@ -290,6 +293,7 @@ export default function Builder() {
       editing === null
         ? [...rows, row]
         : rows.map((item, index) => (index === editing ? row : item)),
+      editing,
     );
     openRow();
   }
@@ -383,6 +387,7 @@ export default function Builder() {
     );
   }
 
+  if (!active) return null;
   const seen = new Set<string>();
   const duplicates = rows.map((row) => {
     const key = JSON.stringify(
@@ -756,7 +761,7 @@ export default function Builder() {
                 />
               </Button>
               <Button
-                variant="contained"
+                variant="outlined"
                 startIcon={<Download />}
                 disabled={
                   !rows.length || invalid.some((issues) => issues.length)
@@ -776,6 +781,14 @@ export default function Builder() {
                 }}
               >
                 CSVを保存
+              </Button>
+              <Button
+                variant="contained"
+                sx={{ gridColumn: "1 / -1" }}
+                onClick={print}
+                disabled={!rows.length}
+              >
+                宛名PDFを作成
               </Button>
             </Box>
             {!rows.length && (
@@ -898,9 +911,7 @@ export default function Builder() {
                       "一覧と入力中の内容をすべて消去しますか？",
                       "消去する",
                       () => {
-                        setRows([]);
-                        setSavedDirty(false);
-                        openRow();
+                        book.replace([], "");
                       },
                       true,
                     );

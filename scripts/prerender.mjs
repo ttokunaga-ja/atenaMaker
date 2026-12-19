@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { pages, site } from "./site-pages.mjs";
+import { pages, site, pageData } from "./site-pages.mjs";
 
 const template = readFileSync("dist/index.html", "utf8");
 const escape = (text) =>
@@ -15,27 +15,7 @@ const links = pages
 for (const { path, file, heading, description } of pages) {
   const title = `${heading} | atenaMaker`;
   const url = site + path;
-  const data =
-    path === "/" || path === "/csv"
-      ? {
-          "@context": "https://schema.org",
-          "@type": "WebApplication",
-          name: path === "/" ? "atenaMaker" : title,
-          description,
-          url,
-          inLanguage: "ja",
-          operatingSystem: "Web browser",
-          applicationCategory: "UtilitiesApplication",
-          isAccessibleForFree: true,
-        }
-      : {
-          "@context": "https://schema.org",
-          "@type": "WebPage",
-          name: title,
-          description,
-          url,
-          inLanguage: "ja",
-        };
+  const data = pageData({ path, heading, description, file });
   const metadata = [
     `<title>${escape(title)}</title>`,
     `<meta name="description" content="${escape(description)}">`,

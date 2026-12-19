@@ -36,3 +36,29 @@ export const pages = [
       "CSV、郵便番号、住所、氏名、作成したPDFの処理と、オフライン利用のためのキャッシュについて説明します。",
   },
 ];
+
+/** @param {typeof pages[number]} page */
+export function pageData({ path, heading, description }) {
+  const title = `${heading} | atenaMaker`;
+  const url = site + path;
+  return path === "/" || path === "/csv"
+    ? {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        name: path === "/" ? "atenaMaker" : title,
+        description,
+        url,
+        inLanguage: "ja",
+        operatingSystem: "Web browser",
+        applicationCategory: "UtilitiesApplication",
+        isAccessibleForFree: true,
+      }
+    : {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        name: title,
+        description,
+        url,
+        inLanguage: "ja",
+      };
+}
