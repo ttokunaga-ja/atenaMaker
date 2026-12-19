@@ -24,7 +24,7 @@ test("CSV creation, offline lookup and printing", async ({
   const download = page.waitForEvent("download");
   await page.getByText("CSVを保存").click();
   const data = await readFile(await (await download).path());
-  expect(data.toString()).toContain("東京都千代田区千代田1-2-3");
+  expect(data.toString()).toContain("東京都,千代田区,千代田,1-2-3");
   expect(requests.join(" ")).not.toMatch(/Print-|pdf\.worker|\.ttf/);
   await waitForCache();
   expect(
@@ -82,7 +82,9 @@ test("print has no address form or dictionary and requires explicit exclusion", 
   await page.locator("input[type=file]").setInputFiles({
     name: "test.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from("姓,郵便番号,住所1\n見本,123,町\n太郎,0123456,町"),
+    buffer: Buffer.from(
+      "姓,郵便番号,都道府県,市区町村\n見本,123,見本県,町\n太郎,0123456,見本県,町",
+    ),
   });
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.locator("form")).toHaveCount(0);

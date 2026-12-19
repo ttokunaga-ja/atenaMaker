@@ -1,8 +1,14 @@
 import Papa from "papaparse";
-const columns = [
+export const addressKeys = [
+  "都道府県",
+  "市区町村",
+  "町域",
+  "番地",
+  "建物名・部屋番号",
+] as const;
+export const columns = [
   "郵便番号",
-  "住所1",
-  "住所2",
+  ...addressKeys,
   "法人名",
   "部署名",
   "役職名",
@@ -13,8 +19,11 @@ const columns = [
 export type Row = Record<(typeof columns)[number], string>;
 export const empty = (): Row => ({
   郵便番号: "",
-  住所1: "",
-  住所2: "",
+  都道府県: "",
+  市区町村: "",
+  町域: "",
+  番地: "",
+  "建物名・部屋番号": "",
   法人名: "",
   部署名: "",
   役職名: "",
@@ -43,12 +52,14 @@ export const normalizeAddress = (s: string) =>
       ? "-"
       : mark,
   );
-const normalizeRow = (row: Row): Row => ({
-  ...row,
-  郵便番号: normalizeZip(row.郵便番号),
-  住所1: normalizeAddress(row.住所1),
-  住所2: normalizeAddress(row.住所2),
-});
+export const streetAddress = (row: Row) =>
+  row.都道府県 + row.市区町村 + row.町域 + row.番地;
+export function normalizeRow(row: Row): Row {
+  const result = { ...row, 郵便番号: normalizeZip(row.郵便番号) };
+  for (const key of addressKeys)
+    result[key] = normalizeAddress(row[key].trim());
+  return result;
+}
 const honorificSuffix = /(様|御中|殿|先生)$/u;
 export const hasHonorific = (r: Row) =>
   [personName(r), r.部署名, r.法人名].some((value) =>
@@ -63,7 +74,8 @@ export function errors(r: Row) {
   const issues: string[] = [];
   if (!/^\d{7}$/.test(normalizeZip(r.郵便番号)))
     issues.push("郵便番号は7桁で入力してください");
-  if (!r.住所1.trim()) issues.push("住所1が必要です");
+  if (!r.都道府県.trim() || !r.市区町村.trim())
+    issues.push("都道府県と市区町村を入力してください。");
   if (r.名.trim() && !r.姓.trim())
     issues.push("名を入力する場合は姓が必要です");
   if (!r.姓.trim() && !r.法人名.trim()) issues.push("姓または法人名が必要です");
@@ -94,15 +106,16 @@ export async function readCsv(file: File) {
   if (parsed.errors.length) throw Error("CSVの引用符を確認してください");
   const [first, ...data] = parsed.data;
   const keys = first?.map((k) => k.trim()) ?? [];
-  if (keys.includes("氏名"))
-    throw Error("CSVの「氏名」列を「姓」「名」の2列に分けてください");
+  if (keys.some((key) => !columns.some((column) => column === key)))
+    throw Error("CSVに未対応の列があります");
   if (
     !keys.includes("郵便番号") ||
-    !keys.includes("住所1") ||
+    !keys.includes("都道府県") ||
+    !keys.includes("市区町村") ||
     !(keys.includes("姓") || keys.includes("法人名"))
   )
     throw Error(
-      "先頭行に「郵便番号」「住所1」と「姓」または「法人名」が必要です",
+      "先頭行に「郵便番号」「都道府県」「市区町村」と「姓」または「法人名」が必要です",
     );
   if (columns.some((c) => keys.indexOf(c) !== keys.lastIndexOf(c)))
     throw Error("列名が重複しています");

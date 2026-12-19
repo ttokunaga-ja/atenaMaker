@@ -9,9 +9,9 @@ test("the envelope shows exactly the corresponding sheet pixels across columns, 
     mimeType: "text/csv",
     buffer: Buffer.from(
       [
-        "郵便番号,住所1,姓,名",
+        "郵便番号,都道府県,市区町村,姓,名",
         ...["一郎", "二郎", "三郎", "四郎", "五郎", "六郎", "七郎"].map(
-          (name, i) => `012345${i},見本市${i}番地,見本,${name}`,
+          (name, i) => `012345${i},見本県,見本市${i}番地,見本,${name}`,
         ),
       ].join("\n"),
     ),
@@ -84,7 +84,7 @@ test("the same selected addresses can be used on both sides", async ({
     name: "shared.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "郵便番号,住所1,姓,名\n0123456,見本市1,山田,太郎\n0123457,見本市2,佐藤,花子\n0123458,見本市3,鈴木,一郎",
+      "郵便番号,都道府県,市区町村,姓,名\n0123456,見本県,見本市1,山田,太郎\n0123457,見本県,見本市2,佐藤,花子\n0123458,見本県,見本市3,鈴木,一郎",
     ),
   });
   await page.getByText("寸法と文字サイズ").click();
@@ -110,7 +110,7 @@ test("a protected address too tall for a short sender label blocks export and re
     name: "sender.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "郵便番号,住所1,姓,名\n0123456,東京都千代田区丸の内一丁目2番3号,山田,太郎",
+      "郵便番号,都道府県,市区町村,町域,番地,姓,名\n0123456,東京都,千代田区,丸の内一丁目,2番3号,山田,太郎",
     ),
   });
   await page.getByLabel("封筒の規格").selectOption("洋形2号");
@@ -148,7 +148,7 @@ test("mixed postal formats are accepted together for PDF export", async ({
     name: "zip.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "郵便番号,住所1,姓,名\n0123456,見本町1-2,見本,太郎\n０１２－３４５６,見本町１－２,見本,太郎",
+      "郵便番号,都道府県,市区町村,姓,名\n0123456,見本県,見本町1-2,見本,太郎\n０１２－３４５６,見本県,見本町１－２,見本,太郎",
     ),
   });
   await page.getByText("詳細設定").click();

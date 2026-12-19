@@ -1,3 +1,4 @@
+import { columns } from "./csv";
 import TableViewOutlined from "@mui/icons-material/TableViewOutlined";
 import MailOutline from "@mui/icons-material/MailOutline";
 import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
@@ -32,7 +33,7 @@ const sections: Record<DocumentPath, Section[]> = {
         <Link href="/sample.csv" download>
           見本CSV
         </Link>{" "}
-        は宛名PDFで直接開けます。PCで郵便番号を貼り付けられないときは、入力欄のキーボードアイコンから通常入力に切り替えてください。郵便番号はハイフンの有無を問わず読み込み、半角7桁で保存します。表計算ソフトでは先頭の0が消えないように郵便番号列を文字列として読み込んでください。必須項目は郵便番号と住所1、姓または法人名です。読み込みは
+        は宛名PDFで直接開けます。PCで郵便番号を貼り付けられないときは、入力欄のキーボードアイコンから通常入力に切り替えてください。郵便番号はハイフンの有無を問わず読み込み、半角7桁で保存します。表計算ソフトでは先頭の0が消えないように郵便番号列を文字列として読み込んでください。必須項目は郵便番号、都道府県、市区町村と、姓または法人名です。読み込みは
         UTF-8 と Shift_JIS、保存は UTF-8（BOM付き）に対応します。
       </>,
     ],
@@ -64,7 +65,8 @@ const sections: Record<DocumentPath, Section[]> = {
       "reference",
       "CSVの列と対応封筒",
       <>
-        CSVの先頭行は「郵便番号,住所1,住所2,法人名,部署名,役職名,姓,名,敬称」です。姓と名は別々の列に入力します。名は省略できます。住所2には建物名や部屋番号を入力します。入力種別は保存しません。定義外の列は読み込み時に無視されます。
+        CSVの先頭行は「{columns.join(",")}
+        」です。姓と名は別々の列に入力します。名は省略できます。町域、番地、建物名・部屋番号は省略できます。入力種別は保存しません。上記以外の列があるCSVは読み込めません。
         <br />
         対応封筒は{Object.keys(envelopes).join("、")}
         です。角形A4号は角20とも呼ばれます。

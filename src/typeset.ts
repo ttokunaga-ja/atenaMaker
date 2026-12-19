@@ -1,7 +1,13 @@
 import { namePoints, standardSizes, type Sheet } from "./sheet";
 import { degrees, type PDFFont, type PDFPage } from "pdf-lib";
 import { verticalAddress } from "./address";
-import { personName, honorific, normalizeZip, type Row } from "./csv";
+import {
+  streetAddress,
+  personName,
+  honorific,
+  normalizeZip,
+  type Row,
+} from "./csv";
 
 const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
 const words = new Intl.Segmenter("ja", { granularity: "word" });
@@ -110,17 +116,19 @@ function fieldsFor(
     zipSize,
     0,
   );
+  const street = streetAddress(row);
+  const building = row["建物名・部屋番号"];
   add(
-    "住所1",
-    vertical ? verticalAddress(row.住所1) : row.住所1,
+    "住所",
+    vertical ? verticalAddress(street) : street,
     sender ? 10 : sizes.address,
     sender ? 8 : 10,
     sender ? 11 : sizes.address + 2,
     1,
   );
   add(
-    "住所2",
-    vertical ? verticalAddress(row.住所2) : row.住所2,
+    "建物名・部屋番号",
+    vertical ? verticalAddress(building) : building,
     sender ? 9 : sizes.building,
     sender ? 7.5 : 9,
     sender ? 10 : sizes.building + 2,
@@ -397,7 +405,11 @@ export function typeset(
         return Math.max(safeEdge, half - (span + prefix) / 2);
       }
       const offset =
-        field.group === 2 ? width * 0.12 : field.field === "住所2" ? size : 0;
+        field.group === 2
+          ? width * 0.12
+          : field.field === "建物名・部屋番号"
+            ? size
+            : 0;
       return inset + Math.min(offset, availableFromAddress - span);
     };
     const gap = (i: number) =>
@@ -711,7 +723,7 @@ export function typeset(
         }
         const requested = fields.map((field, i) => {
           if (i < 2) return 0;
-          if (field.field === "住所2") return em * 0.25;
+          if (field.field === "建物名・部屋番号") return em * 0.25;
           return gap(i) ? em * 0.8 : 0;
         });
         const ratio = Math.min(
@@ -835,7 +847,7 @@ export function typeset(
           let cursor: number;
           if (postcode) {
             const indent =
-              field.field === "住所1"
+              field.field === "住所"
                 ? 0
                 : field.field === "部署名"
                   ? 2

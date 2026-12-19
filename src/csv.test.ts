@@ -12,7 +12,7 @@ import {
 const read = (s: string) => readCsv(new File([s], "test.csv"));
 it("reads minimal reordered input, skips blank rows and preserves zeros", async () => {
   const rows = await read(
-    '姓,住所1,extra,郵便番号\n\n山田,"北,町",a,０１２-３４５６',
+    '姓,都道府県,市区町村,郵便番号\n\n山田,北海道,"北,町",０１２-３４５６',
   );
   expect(rows).toHaveLength(1);
   expect(rows[0].郵便番号).toBe("0123456");
@@ -30,9 +30,9 @@ it("distinguishes organizations and senders", () => {
 });
 it("rejects structural mistakes", async () => {
   for (const s of [
-    "住所1,姓\n町,人",
-    "郵便番号,姓,住所1,姓\n1,a,b,c",
-    "郵便番号,姓,住所1\n1,a,b,c",
+    "都道府県,市区町村,姓\n町,人",
+    "郵便番号,姓,都道府県,市区町村,姓\n1,a,b,c,d",
+    "郵便番号,姓,都道府県,市区町村\n1,a,b,c,d",
   ])
     await expect(read(s)).rejects.toThrow();
 });
@@ -42,9 +42,10 @@ it("reads Shift_JIS without corrupting leading zeroes", async () => {
     new File(
       [
         new Uint8Array([
-          144, 169, 44, 143, 90, 143, 138, 49, 44, 151, 88, 149, 214, 148, 212,
-          141, 134, 13, 10, 140, 169, 150, 123, 44, 142, 68, 150, 121, 142, 115,
-          44, 48, 54, 48, 48, 48, 48, 48,
+          144, 169, 44, 147, 115, 147, 185, 149, 123, 140, 167, 44, 142, 115,
+          139, 230, 146, 172, 145, 186, 44, 151, 88, 149, 214, 148, 212, 141,
+          134, 13, 10, 140, 169, 150, 123, 44, 150, 107, 138, 67, 147, 185, 44,
+          142, 68, 150, 121, 142, 115, 44, 48, 54, 48, 48, 48, 48, 48,
         ]),
       ],
       "test.csv",
@@ -52,34 +53,38 @@ it("reads Shift_JIS without corrupting leading zeroes", async () => {
   );
   expect(rows[0]).toMatchObject({
     姓: "見本",
-    住所1: "札幌市",
+    都道府県: "北海道",
+    市区町村: "札幌市",
     郵便番号: "0600000",
   });
 });
 
 it("keeps the physical line numbers after blank records and quoted CRLF", async () => {
   const rows = await read(
-    '郵便番号,住所1,法人名,補足\r\n,,,\r\n0123456,北町,"会社 ""北""","複数\r\n行"\r\n,,,\r\n0600000,南町,会社南,',
+    '郵便番号,都道府県,市区町村,法人名,部署名\r\n,,,\r\n0123456,北海道,北町,"会社 ""北""","複数\r\n行"\r\n,,,\r\n0600000,北海道,南町,会社南,',
   );
   expect(rows.map(lineOf)).toEqual([3, 6]);
   expect(rows.map((row) => row.法人名)).toEqual(['会社 "北"', "会社南"]);
   expect(rows[0]).toMatchObject({ 郵便番号: "0123456" });
-  expect(rows.flatMap(errors)).toEqual([]);
+  expect(errors(rows[0])).toEqual([
+    "先頭の = + @ - や改行・制御文字は使えません",
+  ]);
+  expect(errors(rows[1])).toEqual([]);
 });
 
 it("reports the physical line of a short record after a multiline record", async () => {
   await expect(
     read(
-      '郵便番号,住所1,姓,補足\n0123456,北町,山田,"複数\n行"\n\n0600000,南町,佐藤',
+      '郵便番号,都道府県,市区町村,姓,部署名\n0123456,北海道,北町,山田,"複数\n行"\n\n0600000,北海道,南町,佐藤',
     ),
   ).rejects.toThrow("5行目の列数が合いません");
 });
 
 it("rejects an unclosed quote and a file with no address records", async () => {
-  await expect(read('郵便番号,住所1,姓\n0123456,"北町,山田')).rejects.toThrow(
-    "CSVの引用符を確認してください",
-  );
-  await expect(read("郵便番号,住所1,姓\n, ,")).rejects.toThrow(
+  await expect(
+    read('郵便番号,都道府県,市区町村,姓\n0123456,"北町,山田'),
+  ).rejects.toThrow("CSVの引用符を確認してください");
+  await expect(read("郵便番号,都道府県,市区町村,姓\n, ,")).rejects.toThrow(
     "住所データがありません",
   );
 });
@@ -87,8 +92,11 @@ it("rejects an unclosed quote and a file with no address records", async () => {
 it("round-trips UTF-8 BOM and CSV punctuation across all standard columns", async () => {
   const record = {
     郵便番号: "012-3456",
-    住所1: "北海道北町1-2",
-    住所2: 'ビル "北", 101',
+    都道府県: "北海道",
+    市区町村: "見本市",
+    町域: "北町",
+    番地: "1-2",
+    "建物名・部屋番号": 'ビル "北", 101',
     法人名: "株式会社見本",
     部署名: "総務部",
     役職名: "部長",
@@ -98,7 +106,7 @@ it("round-trips UTF-8 BOM and CSV punctuation across all standard columns", asyn
   };
   const exported = encode([record]);
   expect(exported).toBe(
-    '\ufeff郵便番号,住所1,住所2,法人名,部署名,役職名,姓,名,敬称\r\n0123456,北海道北町1-2,"ビル ""北"", 101",株式会社見本,総務部,部長,山田,花子,先生',
+    '\ufeff郵便番号,都道府県,市区町村,町域,番地,建物名・部屋番号,法人名,部署名,役職名,姓,名,敬称\r\n0123456,北海道,見本市,北町,1-2,"ビル ""北"", 101",株式会社見本,総務部,部長,山田,花子,先生',
   );
   expect(await read(exported)).toEqual([{ ...record, 郵便番号: "0123456" }]);
   expect(record.郵便番号).toBe("012-3456");
@@ -110,13 +118,13 @@ it("rejects invalid bytes in both supported input encodings", async () => {
   ).rejects.toThrow("UTF-8 または Shift_JIS で保存してください");
 });
 
-it("reports the missing required values independently of an unknown legacy column", async () => {
+it("reports the missing required values", async () => {
   const [row] = await read(
-    "種別,郵便番号,住所1,姓,部署名\n不明,１２３-４５６,,,営業部",
+    "郵便番号,都道府県,市区町村,姓,部署名\n１２３-４５６,,,,営業部",
   );
   expect(errors(row)).toEqual([
     "郵便番号は7桁で入力してください",
-    "住所1が必要です",
+    "都道府県と市区町村を入力してください。",
     "姓または法人名が必要です",
   ]);
 });
@@ -124,7 +132,8 @@ it("reports the missing required values independently of an unknown legacy colum
 const organization = {
   ...empty(),
   郵便番号: "012-3456",
-  住所1: "北町",
+  都道府県: "北海道",
+  市区町村: "北町",
   法人名: "株式会社見本",
 };
 
@@ -151,12 +160,10 @@ it.each([
   ]);
 });
 
-it("drops legacy purpose when reading a CSV", async () => {
-  const [row] = await read(
-    "種別,郵便番号,住所1,姓\n差出人,100-0001,東京都,山田",
-  );
-  expect(row).not.toHaveProperty("種別");
-  expect(honorific(row)).toBe("様");
+it("rejects unsupported columns", async () => {
+  await expect(
+    read("備考,郵便番号,都道府県,市区町村,姓\nメモ,1000001,東京都,港区,山田"),
+  ).rejects.toThrow("未対応の列");
 });
 
 it("keeps invalid zip characters for validation and preserves long vowels in addresses", () => {
@@ -170,35 +177,54 @@ it("keeps invalid zip characters for validation and preserves long vowels in add
 
 it("rejects the combined name even alongside a company and preserves the split fields", async () => {
   await expect(
-    read("郵便番号,住所1,法人名,氏名\n0123456,町,会社,山田太郎"),
-  ).rejects.toThrow(/姓/);
-  const [r] = await read("郵便番号,住所1,姓,名\n0123456,町,勅使河原,一");
+    read(
+      "郵便番号,都道府県,市区町村,法人名,氏名\n0123456,北海道,町,会社,山田太郎",
+    ),
+  ).rejects.toThrow("未対応の列");
+  const [r] = await read(
+    "郵便番号,都道府県,市区町村,姓,名\n0123456,北海道,町,勅使河原,一",
+  );
   expect(await read(encode([r]))).toEqual([r]);
   expect(errors({ ...r, 姓: "", 法人名: "見本社" })).toContain(
     "名を入力する場合は姓が必要です",
   );
 });
 
-it("normalizes both address columns on import and export without altering names", async () => {
+it("normalizes address fields on import and export without altering names", async () => {
   const row = {
     ...empty(),
     郵便番号: "０１２－３４５６",
-    住所1: "見本町０１−２ー３",
-    住所2: "コーポＡ００７号室",
+    都道府県: "北海道",
+    市区町村: "見本市",
+    町域: "見本町",
+    番地: "０１−２ー３",
+    "建物名・部屋番号": "コーポＡ００７号室",
     法人名: "第２商事",
     姓: "山田",
   };
   const expected = {
     ...row,
     郵便番号: "0123456",
-    住所1: "見本町01-2-3",
-    住所2: "コーポA007号室",
+    都道府県: "北海道",
+    市区町村: "見本市",
+    町域: "見本町",
+    番地: "01-2-3",
+    "建物名・部屋番号": "コーポA007号室",
   };
   expect(
     await read(
-      "郵便番号,住所1,住所2,法人名,姓\n０１２－３４５６,見本町０１−２ー３,コーポＡ００７号室,第２商事,山田",
+      "郵便番号,都道府県,市区町村,町域,番地,建物名・部屋番号,法人名,姓\n０１２－３４５６,北海道,見本市,見本町,０１−２ー３,コーポＡ００７号室,第２商事,山田",
     ),
   ).toEqual([expected]);
   expect(encode([row])).toBe(encode([expected]));
-  expect(row.住所2).toBe("コーポＡ００７号室");
+  expect(row["建物名・部屋番号"]).toBe("コーポＡ００７号室");
+});
+it("rejects merged address columns even alongside current columns", async () => {
+  for (const legacy of ["住所1", "住所2"]) {
+    await expect(
+      read(
+        `郵便番号,都道府県,市区町村,姓,${legacy}\n0123456,北海道,見本市,山田,町`,
+      ),
+    ).rejects.toThrow("未対応の列");
+  }
 });

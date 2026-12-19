@@ -13,7 +13,7 @@ test("breaks a long address before the floor and room, keeping them together", (
     {
       ...empty(),
       郵便番号: "1000001",
-      住所2: "サンプルイーストタワー12階1234号室",
+      "建物名・部屋番号": "サンプルイーストタワー12階1234号室",
       姓: "山田",
       名: "太郎",
     },
@@ -24,7 +24,7 @@ test("breaks a long address before the floor and room, keeping them together", (
     20,
   );
   expect(
-    layout?.metrics.find((field) => field.field === "住所2")?.lines,
+    layout?.metrics.find((field) => field.field === "建物名・部屋番号")?.lines,
   ).toEqual(["サンプルイーストタワー", "12階1234号室"]);
 });
 

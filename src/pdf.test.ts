@@ -1,14 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { PDFDocument, PDFPage } from "pdf-lib";
 import { afterEach, expect, test, vi } from "vitest";
-import type { Row } from "./csv";
+import { streetAddress, type Row } from "./csv";
 import { generate } from "./pdf";
 import { defaults, sheetFor } from "./sheet";
 
 const row: Row = {
   郵便番号: "0123456",
-  住所1: "東京都千代田区丸の内一丁目",
-  住所2: "建物101",
+  都道府県: "東京都",
+  市区町村: "千代田区",
+  町域: "丸の内一丁目",
+  番地: "",
+  "建物名・部屋番号": "建物101",
   法人名: "",
   部署名: "",
   役職名: "",
@@ -57,11 +60,22 @@ test("rejects an unsupported character with the label number", async () => {
 test("rejects a label that cannot fit even after wrapping and reducing the font size", async () => {
   localFonts();
   await expect(
-    generate([{ ...row, 住所1: "長".repeat(5000) }], {
-      ...settings,
-      envelope: "長形4号",
-      font: "serif",
-    }),
+    generate(
+      [
+        {
+          ...row,
+          都道府県: "",
+          市区町村: "",
+          町域: "",
+          番地: "長".repeat(5000),
+        },
+      ],
+      {
+        ...settings,
+        envelope: "長形4号",
+        font: "serif",
+      },
+    ),
   ).rejects.toThrow(/1.*収まりません/);
 });
 
@@ -91,10 +105,22 @@ test("vertical text flows down and left with horizontal zip and rotated long vow
   localFonts();
   const spy = vi.spyOn(PDFPage.prototype, "drawText");
   try {
-    await generate([{ ...row, 住所1: "東京都", 住所2: "メゾーン" }], {
-      ...settings,
-      vertical: true,
-    });
+    await generate(
+      [
+        {
+          ...row,
+          都道府県: "東京都",
+          市区町村: "",
+          町域: "",
+          番地: "",
+          "建物名・部屋番号": "メゾーン",
+        },
+      ],
+      {
+        ...settings,
+        vertical: true,
+      },
+    );
     const calls = spy.mock.calls;
     expect(calls[0][0]).toBe("０１２－３４５６");
     const at = (s: string) => calls.find(([text]) => text === s)![1]!;
@@ -117,8 +143,11 @@ test("keeps a short department and its honorific together on A5", async () => {
       [
         {
           ...row,
-          住所1: "見本県見本市二丁目3番4号",
-          住所2: "",
+          都道府県: "見本県",
+          市区町村: "見本市",
+          町域: "二丁目",
+          番地: "3番4号",
+          "建物名・部屋番号": "",
           法人名: "株式会社サンプル",
           部署名: "営業部",
           姓: "",
@@ -145,8 +174,11 @@ test("never isolates the job title or splits a street number or room number", as
       [
         {
           ...row,
-          住所1: "見本県見本市見本区丸の内中央通り一丁目2番3号",
-          住所2: "サンプルタワーウエスト101号室",
+          都道府県: "見本県",
+          市区町村: "見本市見本区",
+          町域: "丸の内中央通り一丁目",
+          番地: "2番3号",
+          "建物名・部屋番号": "サンプルタワーウエスト101号室",
           法人名: "株式会社サンプルソリューションズ",
           部署名: "営業企画部",
           役職名: "部長",
@@ -252,7 +284,10 @@ test.each([true, false])(
           row,
           {
             ...row,
-            住所1: row.住所1.repeat(3),
+            都道府県: "",
+            市区町村: "",
+            町域: "",
+            番地: streetAddress(row).repeat(3),
             法人名: "株式会社東京商事",
             部署名: "営業部",
           },
@@ -262,7 +297,7 @@ test.each([true, false])(
       expect(labels[0].find((m) => m.field === "氏名")!.size).toBeGreaterThan(
         30,
       );
-      expect(labels[0].find((m) => m.field === "住所1")!.size).toBeGreaterThan(
+      expect(labels[0].find((m) => m.field === "住所")!.size).toBeGreaterThan(
         20,
       );
       const calls = spy.mock.calls.filter(([t]) => t === "０１２－３４５６");

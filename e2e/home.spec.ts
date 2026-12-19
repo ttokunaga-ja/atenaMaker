@@ -4,9 +4,13 @@ async function drop(target: Locator, name: string) {
   await target.evaluate((el, name) => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(
-      new File(["郵便番号,住所1,姓,名\n0123456,見本町,見本,太郎"], name, {
-        type: "text/csv",
-      }),
+      new File(
+        ["郵便番号,都道府県,市区町村,姓,名\n0123456,見本県,見本町,見本,太郎"],
+        name,
+        {
+          type: "text/csv",
+        },
+      ),
     );
     for (const type of ["dragenter", "dragover", "drop"]) {
       const event = new Event(type, { bubbles: true, cancelable: true });

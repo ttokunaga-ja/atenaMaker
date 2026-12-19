@@ -60,6 +60,12 @@ test("PDF selections and settings follow edited rows", async ({ page }) => {
     .first()
     .getByRole("button", { name: "編集" })
     .click();
+  await expect(page.getByLabel("都道府県")).toHaveValue("見本県");
+  await expect(page.getByLabel("市区町村")).toHaveValue("見本市");
+  await expect(page.getByLabel("町域")).toHaveValue("一丁目");
+  await expect(page.getByLabel("番地")).toHaveValue("2番3号");
+  await expect(page.getByLabel("建物名")).toHaveValue("見本ビル101");
+  await page.getByLabel("番地").fill("４番５号");
   await page.getByLabel("姓").fill("編集済");
   await page.getByText("変更を反映").click();
   await page.getByRole("button", { name: "宛名PDFを作成" }).click();
@@ -74,6 +80,15 @@ test("PDF selections and settings follow edited rows", async ({ page }) => {
   await expect(edited).toBeVisible();
   await expect(edited).not.toBeChecked();
   await expect(page.getByRole("link", { name: "PDFを保存" })).toBeVisible();
+  await page.getByRole("button", { name: "住所録を編集" }).click();
+  await page
+    .locator("ol li")
+    .first()
+    .getByRole("button", { name: "編集" })
+    .click();
+  await expect(page.getByLabel("番地")).toHaveValue("4番5号");
+  await expect(page.getByLabel("町域")).toHaveValue("一丁目");
+  await expect(page.getByLabel("建物名")).toHaveValue("見本ビル101");
 });
 
 test("failed replacement keeps the list, a new tab and a reload start empty", async ({
@@ -88,7 +103,9 @@ test("failed replacement keeps the list, a new tab and a reload start empty", as
   await page.locator("input[type=file]").setInputFiles({
     name: "bad.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from("invalid"),
+    buffer: Buffer.from(
+      "郵便番号,住所1,住所2,姓\n0123456,北海道見本市,ビル,山田",
+    ),
   });
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByText(/出力対象を選ぶ（3 \/ 3件）/)).toBeVisible();
@@ -119,7 +136,9 @@ test("invalid CSV rows can be repaired without saving or losing the selected sid
   await page.locator("input[type=file]").setInputFiles({
     name: "repair.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from("郵便番号,住所1,姓\n0123456,見本町,"),
+    buffer: Buffer.from(
+      "郵便番号,都道府県,市区町村,姓\n0123456,見本県,見本町,",
+    ),
   });
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("button", { name: "裏面・差出人" }).click();

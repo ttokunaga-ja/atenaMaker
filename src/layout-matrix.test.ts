@@ -2,14 +2,17 @@ import { readFileSync } from "node:fs";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument } from "pdf-lib";
 import { expect, test, vi } from "vitest";
-import { empty, personName } from "./csv";
+import { streetAddress, empty, personName } from "./csv";
 import { defaults, sheetFor, envelopes } from "./sheet";
 import { typeset } from "./typeset";
 
 const simple = {
   ...empty(),
   郵便番号: "0123456",
-  住所1: "東京都千代田区丸の内一丁目2番3号",
+  都道府県: "東京都",
+  市区町村: "千代田区",
+  町域: "丸の内一丁目",
+  番地: "2番3号",
   姓: "山田",
   名: "太郎",
 };
@@ -18,23 +21,26 @@ const corp = {
   法人名: "株式会社サンプルソリューションズ",
   部署名: "商品企画部",
   役職名: "部長",
-  住所2: "サンプルマンション101号室",
+  "建物名・部屋番号": "サンプルマンション101号室",
 };
 const examples = {
   simple,
   corp,
   organization: { ...corp, 姓: "", 名: "", 役職名: "" },
-  english: { ...simple, 住所2: "ABC Tower 12F" },
+  english: { ...simple, "建物名・部屋番号": "ABC Tower 12F" },
   long: {
     ...corp,
-    住所1: "見本県見本市見本区丸の内中央通り一丁目2番3号",
-    住所2: "サンプルタワーウエスト棟12階101号室",
+    都道府県: "見本県",
+    市区町村: "見本市見本区",
+    町域: "丸の内中央通り一丁目",
+    番地: "2番3号",
+    "建物名・部屋番号": "サンプルタワーウエスト棟12階101号室",
     部署名: "経営企画本部事業推進部",
     役職名: "代表取締役社長",
   },
   kana: {
     ...simple,
-    住所2: "コーポ（南館）３－１２－３４",
+    "建物名・部屋番号": "コーポ（南館）３－１２－３４",
     姓: "サンプル",
     名: "花子",
   },
@@ -69,7 +75,12 @@ test.each(["Sans", "Serif"])(
           const width = (sheet.contentWidth - 2 * pad) * unit;
           const height = (sheet.contentHeight - 2 * pad) * unit;
           const short = typeset(
-            { ...simple, 住所1: "東京都港区" },
+            {
+              ...simple,
+              市区町村: "港区",
+              町域: "",
+              番地: "",
+            },
             font,
             width,
             height,
@@ -177,8 +188,8 @@ test.each(["Sans", "Serif"])(
             expect(compact(lines.join("")), label).toBe(
               compact(
                 "０１２－３４５６" +
-                  expectedAddress(row.住所1) +
-                  expectedAddress(row.住所2) +
+                  expectedAddress(streetAddress(row)) +
+                  expectedAddress(row["建物名・部屋番号"]) +
                   row.法人名 +
                   row.部署名 +
                   row.役職名 +
@@ -242,12 +253,19 @@ test.each([
         {},
         { 姓: "山", 名: "翔" },
         { 姓: "山田", 名: "一" },
-        { 住所2: "緑ビル" },
+        { "建物名・部屋番号": "緑ビル" },
         { 役職名: "部長" },
         { 法人名: "株式会社緑", 部署名: "営業部" },
         { 法人名: "株式会社緑", 姓: "", 名: "" },
       ]) {
-        const row = { ...simple, 住所1: "東京都港区", ...extra };
+        const row = {
+          ...simple,
+          都道府県: "東京都",
+          市区町村: "港区",
+          町域: "",
+          番地: "",
+          ...extra,
+        };
         const layout = typeset(
           row,
           font,
@@ -302,7 +320,7 @@ test.each([
           vertical ? sheet.labelWidth - start[0] : start[0],
           envelope,
         ).toBeCloseTo(expectedInset);
-        if (row.住所2) {
+        if (row["建物名・部屋番号"]) {
           const building = point("緑");
           expect(building.top).toBeGreaterThan(a.top);
           if (vertical) expect(building.center).toBeLessThan(a.center);
@@ -330,7 +348,7 @@ test("the address starts below the postcode without reserving the stamp height o
     const page = pdf.addPage([s.labelWidth * mm, s.labelHeight * mm]);
     const spy = vi.spyOn(page, "drawText");
     typeset(
-      { ...simple, 住所1: "東京都港区" },
+      { ...simple, 市区町村: "港区", 町域: "", 番地: "" },
       font,
       w,
       h,
@@ -369,15 +387,24 @@ test.each(["Sans", "Serif"])(
     const mm = 72 / 25.4;
     const base = {
       ...simple,
-      住所1: "東京都千代田区丸の内",
+      都道府県: "東京都",
+      市区町村: "千代田区",
+      町域: "丸の内",
+      番地: "",
       姓: "山田",
       名: "太郎",
     };
     const long = { ...base, 姓: "勅使河原", 名: "太郎一郎" };
     const cases = [
-      { ...base, 住所1: base.住所1 + "10丁目12番30号" },
-      { ...base, 住所1: base.住所1 + "12-34-56" },
-      { ...base, 住所2: "見本マンション12階103号室" },
+      {
+        ...base,
+        番地: "10丁目12番30号",
+      },
+      {
+        ...base,
+        番地: "12-34-56",
+      },
+      { ...base, "建物名・部屋番号": "見本マンション12階103号室" },
       long,
       {
         ...long,
@@ -483,9 +510,15 @@ test.each(["Sans", "Serif"])(
         const s = sheetFor({ ...defaults, envelope, vertical, back: true });
         const w = (s.contentWidth - 4) * mm,
           h = (s.contentHeight - 4) * mm;
-        for (const 住所1 of ["東京都", "東京都港区"]) {
+        for (const address of ["東京都", "東京都港区"]) {
           const layout = typeset(
-            { ...simple, 住所1 },
+            {
+              ...simple,
+              都道府県: "東京都",
+              市区町村: address.slice(3),
+              町域: "",
+              番地: "",
+            },
             font,
             w,
             h,
@@ -509,7 +542,7 @@ test.each(["Sans", "Serif"])(
           };
           const gap = edge("東", true) - edge("－", false);
           const tight =
-            vertical && s.labelHeight <= 35 && 住所1 === "東京都港区";
+            vertical && s.labelHeight <= 35 && address === "東京都港区";
           expect(gap, envelope + vertical).toBeGreaterThanOrEqual(
             tight ? 2.3 : 3,
           );

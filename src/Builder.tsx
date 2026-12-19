@@ -1,6 +1,9 @@
 import type { AddressBook } from "./useAddressBook";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  addressKeys,
+  streetAddress,
+  normalizeRow,
   empty,
   personName,
   errors,
@@ -50,7 +53,6 @@ import UploadFile from "@mui/icons-material/UploadFile";
 
 const kinds = ["個人", "法人", "法人担当者"] as const;
 type Kind = (typeof kinds)[number];
-const blankAddress: Address = ["", "", ""];
 
 function kindOf(row: Row): Kind {
   if (!row.法人名) return "個人";
@@ -101,9 +103,6 @@ export default function Builder({
     anchor: HTMLElement;
   }>();
   const [kind, setKind] = useState<Kind>("個人");
-  const [wholeAddress, setWholeAddress] = useState(false);
-  const [address, setAddress] = useState<Address>(blankAddress);
-  const [number, setNumber] = useState("");
 
   const [importError, setImportError] = useState("");
   const [messages, setMessages] = useState<string[]>([]);
@@ -162,16 +161,6 @@ export default function Builder({
     setDraftDirty(true);
   }
 
-  function editAddress(index: number, value: string) {
-    clearSearch();
-    setAddress((current) => {
-      const next: Address = [...current];
-      next[index] = value;
-      return next;
-    });
-    markDraftChanged();
-  }
-
   function clearSearch() {
     searchId.current++;
     setSuggestions([]);
@@ -186,15 +175,8 @@ export default function Builder({
     editor.reset();
     setPostalOpen(false);
     confirmedZip.current = row.郵便番号;
-    setDraft({
-      ...row,
-      住所1: normalizeAddress(row.住所1),
-      住所2: normalizeAddress(row.住所2),
-    });
+    setDraft(row);
     setKind(kindOf(row));
-    setWholeAddress(index !== null);
-    setAddress(blankAddress);
-    setNumber("");
     setDraftDirty(false);
     setMessages([]);
     setImportError("");
@@ -213,11 +195,12 @@ export default function Builder({
   }
 
   function applyAddress(candidate: Address) {
-    setAddress([
-      normalizeAddress(candidate[0]),
-      normalizeAddress(candidate[1]),
-      normalizeAddress(candidate[2]),
-    ]);
+    setDraft((current) => ({
+      ...current,
+      都道府県: normalizeAddress(candidate[0]),
+      市区町村: normalizeAddress(candidate[1]),
+      町域: normalizeAddress(candidate[2]),
+    }));
     markDraftChanged();
   }
 
@@ -236,7 +219,7 @@ export default function Builder({
       const candidates = findAddresses(dictionary, zip);
       if (candidates.length === 0) {
         setLookupStatus("該当する住所がありません。住所を手入力してください。");
-      } else if (candidates.length === 1 && !wholeAddress) {
+      } else if (candidates.length === 1) {
         applyAddress(candidates[0]);
       } else {
         setOptions(candidates);
@@ -269,21 +252,16 @@ export default function Builder({
 
   function saveRow(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const row = {
+    const row = normalizeRow({
       ...draft,
-      住所1: wholeAddress
-        ? draft.住所1.trim()
-        : [...address, number].map((part) => part.trim()).join(""),
       法人名: company ? draft.法人名.trim() : "",
       部署名: company ? draft.部署名.trim() : "",
       役職名: showTitle ? draft.役職名.trim() : "",
       姓: person ? draft.姓.trim() : "",
       名: person ? draft.名.trim() : "",
       敬称: draft.敬称.trim(),
-    };
+    });
     const problems = errors(row);
-    if (!wholeAddress && (!address[0].trim() || !address[1].trim()))
-      problems.push("都道府県と市区町村を入力してください。");
     if (company && !row.法人名) problems.push("法人名を入力してください。");
     if (person && row.法人名 && !row.姓 && !row.名)
       problems.push("姓を入力してください。");
@@ -366,6 +344,8 @@ export default function Builder({
   }
   function field(key: keyof Row, label: string = key, required = false) {
     const update = (value: string) => {
+      if (key === "都道府県" || key === "市区町村" || key === "町域")
+        clearSearch();
       setDraft((current) => ({ ...current, [key]: value }));
       markDraftChanged();
     };
@@ -377,7 +357,7 @@ export default function Builder({
         placeholder={key === "敬称" ? "自動" : undefined}
         required={required}
         fullWidth
-        {...(key === "住所1" || key === "住所2"
+        {...(addressKeys.some((k) => k === key)
           ? addressInput(update)
           : {
               onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -393,8 +373,8 @@ export default function Builder({
     const key = JSON.stringify(
       [
         normalizeZip(row.郵便番号),
-        row.住所1,
-        row.住所2,
+        streetAddress(row),
+        row["建物名・部屋番号"],
         row.法人名,
         row.部署名,
         row.役職名,
@@ -579,17 +559,7 @@ export default function Builder({
                 {lookupStatus}
               </Typography>
             )}
-            {options.length > 0 && wholeAddress && (
-              <Box>
-                <Typography variant="body2">住所候補</Typography>
-                <Box component="ul" sx={{ pl: 3, my: 0 }}>
-                  {options.map((option) => (
-                    <li key={option.join("|")}>{option.join("")}</li>
-                  ))}
-                </Box>
-              </Box>
-            )}
-            {options.length > 0 && !wholeAddress && (
+            {options.length > 0 && (
               <TextField
                 label="住所候補"
                 id="builder-candidate"
@@ -613,42 +583,15 @@ export default function Builder({
                 ))}
               </TextField>
             )}
-            {wholeAddress ? (
-              field("住所1", "住所1（都道府県から番地まで）", true)
-            ) : (
-              <>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                  {["都道府県", "市区町村"].map((label, index) => (
-                    <TextField
-                      key={label}
-                      label={label}
-                      required
-                      fullWidth
-                      value={address[index]}
-                      {...addressInput((value) => editAddress(index, value))}
-                    />
-                  ))}
-                </Stack>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                  <TextField
-                    label="町域"
-                    fullWidth
-                    value={address[2]}
-                    {...addressInput((value) => editAddress(2, value))}
-                  />
-                  <TextField
-                    label="番地"
-                    fullWidth
-                    value={number}
-                    {...addressInput((value) => {
-                      setNumber(value);
-                      markDraftChanged();
-                    })}
-                  />
-                </Stack>
-              </>
-            )}
-            {field("住所2", "建物名・部屋番号")}
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              {field("都道府県", "都道府県", true)}
+              {field("市区町村", "市区町村", true)}
+            </Stack>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              {field("町域")}
+              {field("番地")}
+            </Stack>
+            {field("建物名・部屋番号")}
             {company && field("法人名", "法人名", true)}
             {company && (
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
@@ -858,11 +801,11 @@ export default function Builder({
                           {displayZip(row.郵便番号)}
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
-                          {row.住所1}
+                          {streetAddress(row)}
                         </Typography>
-                        {row.住所2 && (
+                        {row["建物名・部屋番号"] && (
                           <Typography variant="body2" color="text.secondary">
-                            {row.住所2}
+                            {row["建物名・部屋番号"]}
                           </Typography>
                         )}
                       </Box>
