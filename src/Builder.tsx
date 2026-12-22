@@ -455,7 +455,7 @@ export default function Builder({
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <Autocomplete
                 freeSolo
                 fullWidth
@@ -497,33 +497,36 @@ export default function Builder({
                     {...params}
                     label="郵便番号"
                     inputRef={editor.inputRef}
-                    InputProps={{
-                      ...params.InputProps,
-                      endAdornment: !editor.touch && (
-                        <IconButton
-                          size="small"
-                          title={
-                            editor.direct
-                              ? "通常入力に切り替え"
-                              : "数字キー入力に切り替え"
-                          }
-                          onClick={editor.toggle}
-                        >
-                          <Keyboard fontSize="small" />
-                        </IconButton>
-                      ),
-                    }}
                     required
                     type="text"
-                    inputProps={{
-                      ...params.inputProps,
-                      ...editor.handlers,
-                      inputMode: editor.direct ? "none" : "numeric",
-                      pattern: "[0-9]{7}",
-                      autoComplete: "off",
-                      autoCorrect: "off",
-                      autoCapitalize: "none",
-                      spellCheck: false,
+                    slotProps={{
+                      ...params.slotProps,
+                      input: {
+                        ...params.slotProps.input,
+                        endAdornment: !editor.touch && (
+                          <IconButton
+                            size="small"
+                            title={
+                              editor.direct
+                                ? "通常入力に切り替え"
+                                : "数字キー入力に切り替え"
+                            }
+                            onClick={editor.toggle}
+                          >
+                            <Keyboard fontSize="small" />
+                          </IconButton>
+                        ),
+                      },
+                      htmlInput: {
+                        ...params.slotProps.htmlInput,
+                        ...editor.handlers,
+                        inputMode: editor.direct ? "none" : "numeric",
+                        pattern: "[0-9]{7}",
+                        autoComplete: "off",
+                        autoCorrect: "off",
+                        autoCapitalize: "none",
+                        spellCheck: false,
+                      },
                     }}
                     placeholder="1000001"
                     {...(editor.direct
@@ -618,7 +621,7 @@ export default function Builder({
                 </Box>
               </Alert>
             )}
-            <Stack direction="row" flexWrap="wrap" gap={1}>
+            <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
               <Button
                 variant="contained"
                 type="submit"
@@ -784,7 +787,7 @@ export default function Builder({
                       }}
                     >
                       <Box>
-                        <Typography component="strong" fontWeight={700}>
+                        <Typography component="strong" sx={{ fontWeight: 700 }}>
                           {personName(row) || row.法人名 || "名前未入力"}
                         </Typography>
                         {row.姓 && row.法人名 && (
@@ -846,7 +849,7 @@ export default function Builder({
               </Stack>
             )}
             {(rows.length > 0 || draftDirty) && (
-              <Stack direction="row" flexWrap="wrap" gap={1}>
+              <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
                 <Button
                   color="error"
                   onClick={() => {

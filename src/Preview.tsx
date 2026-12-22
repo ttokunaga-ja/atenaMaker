@@ -215,8 +215,7 @@ export default function Preview({
     <>
       <Stack
         direction={{ xs: "column", md: "row" }}
-        justifyContent="space-between"
-        alignItems={{ md: "center" }}
+        sx={{ justifyContent: "space-between", alignItems: { md: "center" } }}
       >
         <Tabs
           value={view}
@@ -242,13 +241,15 @@ export default function Preview({
         </Tabs>
         <Stack
           direction="row"
-          justifyContent="space-between"
-          alignItems="center"
-          flexWrap="wrap"
           useFlexGap
-          gap={1}
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 1,
+          }}
         >
-          <Stack direction="row" alignItems="center">
+          <Stack direction="row" sx={{ alignItems: "center" }}>
             <Button
               aria-label={envelope ? "前のラベル" : undefined}
               disabled={current <= 0}
@@ -267,7 +268,7 @@ export default function Preview({
               次へ
             </Button>
           </Stack>
-          <Stack direction="row" alignItems="center">
+          <Stack direction="row" sx={{ alignItems: "center" }}>
             <Button
               aria-label="プレビューを縮小"
               disabled={zoom <= minZoom}
@@ -481,7 +482,7 @@ export default function Preview({
                   bgcolor: i === index ? "action.selected" : "background.paper",
                 }}
               >
-                <Stack alignItems="center">
+                <Stack sx={{ alignItems: "center" }}>
                   {row.法人名 && (
                     <Typography variant="body2">{row.法人名}</Typography>
                   )}
@@ -535,8 +536,11 @@ export default function Preview({
               文字サイズを調整したラベル（{changed.length} 枚）
             </Box>
             <Stack
-              alignItems="flex-start"
-              sx={{ maxHeight: 220, overflow: "auto" }}
+              sx={{
+                alignItems: "flex-start",
+                maxHeight: 220,
+                overflow: "auto",
+              }}
             >
               {changed.map(({ fields, i }) => (
                 <Button

@@ -13,7 +13,7 @@ import {
   ThemeProvider,
   Toolbar,
 } from "@mui/material";
-import HelpOutline from "@mui/icons-material/HelpOutline";
+import HelpOutlined from "@mui/icons-material/HelpOutlined";
 import { Info, documents } from "./Info";
 import { theme } from "./theme";
 const Print = lazy(() => import("./Print"));
@@ -189,7 +189,7 @@ function App() {
                     }}
                   >
                     {url === "/guide" && (
-                      <HelpOutline sx={{ mr: 0.75, fontSize: "1.125em" }} />
+                      <HelpOutlined sx={{ mr: 0.75, fontSize: "1.125em" }} />
                     )}
                     {title}
                   </Button>

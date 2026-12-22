@@ -1,6 +1,6 @@
 import { columns } from "./csv";
 import TableViewOutlined from "@mui/icons-material/TableViewOutlined";
-import MailOutline from "@mui/icons-material/MailOutline";
+import MailOutlined from "@mui/icons-material/MailOutlined";
 import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
 import PictureAsPdfOutlined from "@mui/icons-material/PictureAsPdfOutlined";
 import { Box, Link, Stack, Typography } from "@mui/material";
@@ -18,7 +18,7 @@ type Section = [id: string, title: string, content: ReactNode];
 
 const steps = [
   TableViewOutlined,
-  MailOutline,
+  MailOutlined,
   GridViewOutlined,
   PictureAsPdfOutlined,
 ];
@@ -292,7 +292,7 @@ export function Info({ path }: { path: string }) {
           gridColumn: { md: 3 },
         }}
       >
-        <Typography fontWeight={700}>このページの目次</Typography>
+        <Typography sx={{ fontWeight: 700 }}>このページの目次</Typography>
         {content.map(([id, title]) => (
           <Link
             key={id}

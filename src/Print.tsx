@@ -64,8 +64,7 @@ function Workflow() {
         <Stack
           key={label}
           component="li"
-          alignItems="center"
-          sx={{ position: "relative", gap: 1 }}
+          sx={{ alignItems: "center", position: "relative", gap: 1 }}
         >
           <Box
             component="img"
@@ -311,9 +310,13 @@ export default function Print({
     return (
       <Stack
         component="section"
-        gap={{ xs: 3, sm: 5 }}
-        alignItems="center"
-        sx={{ maxWidth: 1440, mx: "auto", py: "clamp(16px,5vh,72px)" }}
+        sx={{
+          gap: { xs: 3, sm: 5 },
+          alignItems: "center",
+          maxWidth: 1440,
+          mx: "auto",
+          py: "clamp(16px,5vh,72px)",
+        }}
       >
         {pick}
         <Box
@@ -380,16 +383,12 @@ export default function Print({
       <Stack spacing={1}>
         <Stack
           direction="row"
-          flexWrap="wrap"
-          alignItems="center"
           useFlexGap
-          gap={1}
+          sx={{ flexWrap: "wrap", alignItems: "center", gap: 1 }}
         >
           <Stack
             direction="row"
-            flexWrap="wrap"
-            alignItems="center"
-            sx={{ minWidth: 0 }}
+            sx={{ flexWrap: "wrap", alignItems: "center", minWidth: 0 }}
           >
             <Button
               variant="outlined"
@@ -599,7 +598,7 @@ export default function Print({
           >
             出力対象を選ぶ（{selected.length} / {rows.length}件）
           </Box>
-          <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
+          <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", gap: 1 }}>
             <Button
               onClick={() => {
                 change();
