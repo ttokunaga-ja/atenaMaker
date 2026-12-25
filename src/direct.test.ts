@@ -23,7 +23,7 @@ const corp = {
   部署名: "営業部",
   役職名: "部長",
 };
-const direct: Settings = { ...defaults, direct: true, rotate: false };
+const direct: Settings = { ...defaults, direct: true };
 const names = Object.keys(envelopes) as Settings["envelope"][];
 
 beforeEach(() =>
@@ -78,9 +78,10 @@ test("each address becomes one page with the envelope's own size and no cut line
   }
 }, 60000);
 
-test("direct printing is rotated for bottom-first feeding by default", () => {
-  expect(sheetFor({ ...defaults, direct: true }).rotate).toBe(true);
-  expect(sheetFor(defaults).rotate).toBe(false);
+test("rotation is chosen by the user and never applies to labels", () => {
+  expect(sheetFor(direct).rotate).toBe(false);
+  expect(sheetFor({ ...direct, rotate: true }).rotate).toBe(true);
+  expect(sheetFor({ ...defaults, rotate: true }).rotate).toBe(false);
 });
 
 test("paper settings do not affect direct printing", () => {

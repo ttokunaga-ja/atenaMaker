@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import type { Row } from "./csv";
+import { loadPrinter, savePrinter } from "./printer";
 import { defaults } from "./sheet";
 
 export function useAddressBook() {
@@ -7,7 +8,11 @@ export function useAddressBook() {
   const [file, setFile] = useState("");
   const [excluded, setExcluded] = useState(new Set<Row>());
   const [previewRow, setPreviewRow] = useState<Row>();
-  const [settings, setSettings] = useState(defaults);
+  const [settings, setSettings] = useState(() => ({
+    ...defaults,
+    ...loadPrinter(),
+  }));
+  useEffect(() => savePrinter(settings), [settings]);
   const [savedDirty, setSavedDirty] = useState(false);
   const [draftDirty, setDraftDirty] = useState(false);
   const [generation, setGeneration] = useState(0);

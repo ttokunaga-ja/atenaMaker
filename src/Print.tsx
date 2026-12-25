@@ -30,6 +30,7 @@ import {
   type Row,
 } from "./csv";
 import { generate, type Output } from "./pdf";
+import { offsets } from "./printer";
 import {
   defaults,
   papers,
@@ -38,8 +39,6 @@ import {
   sheetFor,
   type Settings,
 } from "./sheet";
-// Millimeters, in half-millimeter steps from -5 to 5.
-const offsets = Array.from({ length: 21 }, (_, i) => i / 2 - 5);
 const steps = [
   ["入力", inputArt],
   ["印刷", printArt],

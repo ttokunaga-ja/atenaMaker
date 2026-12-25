@@ -52,8 +52,7 @@ test("direct printing outputs one envelope-sized page per address", async ({
 
   await page.getByRole("button", { name: "詳細設定" }).click();
   await expect(page.getByLabel("切り取り線")).toHaveCount(0);
-  await expect(page.getByLabel("180度回転")).toBeChecked();
-  await page.getByLabel("180度回転").uncheck();
+  await page.getByLabel("180度回転").check();
   await expect(canvas).toBeVisible();
   // The preview stays upright whether or not the saved page is rotated.
   const near = (values: number[]) => values.map((v) => expect.closeTo(v, -0.8));
@@ -74,4 +73,29 @@ test("direct printing outputs one envelope-sized page per address", async ({
   await page.getByLabel("用紙サイズ").selectOption("A4");
   await expect(page.getByLabel("郵便番号枠つきの封筒")).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "用紙配置" })).toBeVisible();
+});
+
+test("only printer adjustments are remembered after a reload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const open = async () => {
+    await page.locator("input[type=file]").setInputFiles("public/sample.csv");
+    await page.getByLabel("用紙サイズ").selectOption("direct");
+    await page.getByRole("button", { name: "詳細設定" }).click();
+  };
+  await open();
+  await page.getByLabel("180度回転").check();
+  await page.getByLabel("上下の補正").selectOption("-1.5");
+  await page.reload();
+  await expect(page.getByText("CSVを選択")).toBeVisible();
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({
+    printer: '{"rotate":true,"offsetX":0,"offsetY":-1.5}',
+  });
+  await open();
+  await expect(page.getByLabel("180度回転")).toBeChecked();
+  await expect(page.getByLabel("上下の補正")).toHaveValue("-1.5");
+  await page.getByLabel("180度回転").uncheck();
+  await page.getByLabel("上下の補正").selectOption("0");
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
 });

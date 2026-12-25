@@ -75,7 +75,7 @@ export type Settings = {
 export const defaults: Settings = {
   direct: false,
   frame: false,
-  rotate: true,
+  rotate: false,
   offsetX: 0,
   offsetY: 0,
   edge: true,
