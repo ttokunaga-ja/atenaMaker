@@ -89,7 +89,7 @@ export default function CommandPrint() {
             >
               {name}（{width} × {height} mm）
             </AccordionSummary>
-            <AccordionDetails id={`command-${name}-content`} sx={{ pt: 0 }}>
+            <AccordionDetails sx={{ pt: 0 }}>
               <Os>Mac（ターミナル）</Os>
               <Code>
                 {String.raw`lp -d "プリンター名" -P 1 \

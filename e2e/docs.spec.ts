@@ -101,6 +101,12 @@ test("command-line printing gives Mac and Windows commands for each envelope", a
     await expect(windows).toContainText('"$HOME\\Downloads\\atena.pdf"');
   }
   expect(
+    await page.evaluate(() => {
+      const ids = Array.from(document.querySelectorAll("[id]"), (e) => e.id);
+      return ids.filter((id, i) => ids.indexOf(id) !== i);
+    }),
+  ).toEqual([]);
+  expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
 });
