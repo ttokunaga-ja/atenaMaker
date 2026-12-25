@@ -23,7 +23,7 @@ const corp = {
   部署名: "営業部",
   役職名: "部長",
 };
-const direct: Settings = { ...defaults, direct: true };
+const direct: Settings = { ...defaults, direct: true, frame: false };
 const names = Object.keys(envelopes) as Settings["envelope"][];
 
 beforeEach(() =>
@@ -162,6 +162,11 @@ test.each([
     }
   },
 );
+
+test("digits fit the printed postcode boxes unless the user turns them off", () => {
+  expect(sheetFor({ ...defaults, direct: true }).postcode?.frame).toBeDefined();
+  expect(sheetFor(direct).postcode?.frame).toBeUndefined();
+});
 
 test("the frame setting is ignored for pasted labels", () => {
   for (const envelope of names)

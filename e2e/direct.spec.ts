@@ -45,7 +45,7 @@ test("direct printing outputs one envelope-sized page per address", async ({
   await expect(canvas).toBeVisible();
   expect(await pages(page)).toEqual(Array(3).fill([120, 235]));
 
-  await page.getByLabel("郵便番号枠つきの封筒").check();
+  await expect(page.getByLabel("郵便番号枠つきの封筒")).toBeChecked();
   await expect(page.locator("[data-postcode-box]")).toHaveCount(7);
   await expect(canvas).toBeVisible();
   const before = await ink();
