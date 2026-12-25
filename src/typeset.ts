@@ -367,9 +367,12 @@ export function typeset(
     const front = !!postcode;
     // Coordinates are local to the upright label, with y decreasing downwards.
     const mm = 72 / 25.4;
-    const belowZip = postcode
-      ? -postcode.top * mm - fullHeight * zip.base - sizes.address
-      : 0;
+    const frame = postcode?.frame;
+    const belowZip = frame
+      ? -(frame.top + frame.height) * mm - sizes.address
+      : postcode
+        ? -postcode.top * mm - fullHeight * zip.base - sizes.address
+        : 0;
     const clearTop = (left: number, right: number) => {
       if (!sheet || !postcode) return 0;
       const landscape = sheet.envelopeWidth > sheet.envelopeHeight;
@@ -381,7 +384,7 @@ export function typeset(
         ? Math.min(belowZip, (sheet.top - sheet.cancellation.height) * mm)
         : belowZip;
     };
-    const bottom = sheet && front ? -(sheet.labelHeight - 5) * mm : 0;
+    const bottom = sheet && front ? -(sheet.labelHeight - sheet.safe) * mm : 0;
     const bodyHeight = front ? belowZip - bottom : height;
 
     const nameCenter = sheet ? (-sheet.labelHeight * mm) / 2 : 0;
@@ -389,7 +392,7 @@ export function typeset(
     const inset = sheet ? (sheet.addressInset * 72) / 25.4 : 0;
     const half = sheet ? (sheet.labelWidth * 72) / 25.4 / 2 : width / 2;
     const radius = half - inset;
-    const safeEdge = (5 * 72) / 25.4;
+    const safeEdge = (sheet?.safe ?? 5) * mm;
     const availableFromAddress = front ? radius + half - safeEdge : width;
     const frontLeft = (
       field: Field,
@@ -703,7 +706,21 @@ export function typeset(
         });
       const header = choices[0];
       const zipWidth = advance(zip.text) * header.size;
-      if (postcode)
+      if (frame) {
+        // Noto digits are 0.74 em tall; center them inside the printed boxes.
+        const baseline =
+          -(frame.top + frame.height / 2) * mm - 0.37 * header.size;
+        Array.from(normalizeZip(row.郵便番号)).forEach((digit, i) =>
+          page.drawText(digit, {
+            font,
+            size: header.size,
+            x:
+              (frame.lefts[i] + frame.width / 2) * mm -
+              (advance(digit) * header.size) / 2,
+            y: baseline,
+          }),
+        );
+      } else if (postcode)
         horizontalLine(
           zip.text,
           (postcode.right * 72) / 25.4 - zipWidth,

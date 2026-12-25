@@ -37,7 +37,32 @@ const frontLabels = {
   角形8号: [257 / 3, 182],
 } as const satisfies Record<keyof typeof envelopes, readonly [number, number]>;
 
+// Japan Post postcode frame in mm, measured from inside the printed lines.
+const frames = {
+  standard: {
+    top: 12,
+    right: 8,
+    width: 5.7,
+    height: 8,
+    starts: [0, 7, 14, 21.6, 28.4, 35.2, 42],
+    points: 16,
+  },
+  large: {
+    top: 18,
+    right: 18,
+    width: 10,
+    height: 13.5,
+    starts: [0, 12, 24, 37, 49, 61, 73],
+    points: 22,
+  },
+};
+
 export type Settings = {
+  direct: boolean;
+  frame: boolean;
+  rotate: boolean;
+  offsetX: number;
+  offsetY: number;
   edge: boolean;
   paper: keyof typeof papers;
   envelope: keyof typeof envelopes;
@@ -48,6 +73,11 @@ export type Settings = {
   size: number;
 };
 export const defaults: Settings = {
+  direct: false,
+  frame: false,
+  rotate: false,
+  offsetX: 0,
+  offsetY: 0,
   edge: true,
   paper: "A4",
   envelope: "長形3号",
@@ -90,10 +120,21 @@ export function namePoints(points: number, sizes: typeof standardSizes) {
 }
 
 export function sheetFor(settings: Settings) {
-  const { paper, envelope, back, vertical } = settings;
-  const [paperWidth, paperHeight] = papers[paper];
-  const [envelopeWidth, envelopeHeight, fw, fh, bw, bh] = envelopes[envelope];
-  const sizes = back
+  const { paper, envelope, back, vertical, direct } = settings;
+  const dimensions = envelopes[envelope];
+  const framed = direct && settings.frame;
+  // Frames on western envelopes are laid out for upright use, clear of the stamp.
+  const upright = framed && dimensions[0] > dimensions[1];
+  const [envelopeWidth, envelopeHeight, fw, fh, bw, bh] = upright
+    ? [1, 0, 3, 2, 5, 4].map((i) => dimensions[i])
+    : dimensions;
+  const [paperWidth, paperHeight] = direct
+    ? [envelopeWidth, envelopeHeight]
+    : papers[paper];
+  const large =
+    Math.min(envelopeWidth, envelopeHeight) > 120 ||
+    Math.max(envelopeWidth, envelopeHeight) > 235;
+  const baseSizes = back
     ? standardSizes
     : envelope === "角形2号" || envelope === "角形A4号"
       ? largeSizes
@@ -101,7 +142,14 @@ export function sheetFor(settings: Settings) {
         ? mediumSizes
         : standardSizes;
   const landscape = envelopeWidth > envelopeHeight;
-  const [labelWidth, labelHeight] = back ? [bw, bh] : frontLabels[envelope];
+  const frame =
+    framed && !back ? frames[large ? "large" : "standard"] : undefined;
+  const sizes = frame ? { ...baseSizes, zip: frame.points } : baseSizes;
+  const [labelWidth, labelHeight] = back
+    ? [bw, bh]
+    : direct
+      ? [envelopeWidth, envelopeHeight]
+      : frontLabels[envelope];
   const left = back ? 8 : (envelopeWidth - labelWidth) / 2;
   const top = back
     ? envelopeHeight - bh - (landscape ? 5 : 10)
@@ -114,16 +162,24 @@ export function sheetFor(settings: Settings) {
   const bodyTop = back
     ? 2
     : Math.max((labelHeight - fh) / 2 + 4, cancellation.height - top);
-  const slots = pack(
-    paperWidth,
-    paperHeight,
-    labelWidth,
-    labelHeight,
-    settings.edge,
-  );
+  const slots = direct
+    ? [
+        {
+          x: left,
+          y: top,
+          width: labelWidth,
+          height: labelHeight,
+          rotated: false,
+        },
+      ]
+    : pack(paperWidth, paperHeight, labelWidth, labelHeight, settings.edge);
   return {
     slots,
+    direct,
+    rotate: direct && settings.rotate,
+    upright,
     edge: settings.edge,
+    safe: direct ? 8 : 5,
     paperWidth,
     paperHeight,
     envelope,
@@ -134,10 +190,26 @@ export function sheetFor(settings: Settings) {
       : {
           right: labelWidth - Math.max(5, rightMargin - left),
           top: Math.max(5, 12 - top),
+          frame: frame && {
+            top: frame.top,
+            width: frame.width,
+            height: frame.height,
+            lefts: frame.starts.map(
+              (start) =>
+                envelopeWidth -
+                frame.right -
+                frame.starts[6] -
+                frame.width +
+                start,
+            ),
+          },
         },
     sizes,
-    addressInset:
-      envelope === "角形2号" || envelope === "角形A4号"
+    addressInset: direct
+      ? large
+        ? 24
+        : 15
+      : envelope === "角形2号" || envelope === "角形A4号"
         ? 14
         : envelope === "角形3号"
           ? 13

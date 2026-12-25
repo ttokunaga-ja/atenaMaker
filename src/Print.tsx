@@ -38,6 +38,8 @@ import {
   sheetFor,
   type Settings,
 } from "./sheet";
+// Millimeters, in half-millimeter steps from -5 to 5.
+const offsets = Array.from({ length: 21 }, (_, i) => i / 2 - 5);
 const steps = [
   ["入力", inputArt],
   ["印刷", printArt],
@@ -444,13 +446,19 @@ export default function Print({
             label="用紙サイズ"
             select
             slotProps={{ select: { native: true } }}
-            value={settings.paper}
+            value={settings.direct ? "direct" : settings.paper}
             onChange={(e) => {
               change();
-              setSettings({
-                ...settings,
-                paper: e.target.value as Settings["paper"],
-              });
+              const { value } = e.target;
+              if (value === "direct") {
+                setView("envelope");
+                setSettings({ ...settings, direct: true });
+              } else
+                setSettings({
+                  ...settings,
+                  direct: false,
+                  paper: value as Settings["paper"],
+                });
             }}
           >
             {Object.entries(papers).map(([key, [w, h]]) => (
@@ -458,7 +466,22 @@ export default function Print({
                 {key === "B5" ? "JIS B5" : key} {w}×{h} mm
               </option>
             ))}
+            <option value="direct">封筒に直接印刷</option>
           </TextField>
+          {settings.direct && (
+            <FormControlLabel
+              label="郵便番号枠つきの封筒"
+              control={
+                <Checkbox
+                  checked={settings.frame}
+                  onChange={(_, frame) => {
+                    change();
+                    setSettings({ ...settings, frame });
+                  }}
+                />
+              }
+            />
+          )}
 
           <Button
             startIcon={<SettingsIcon />}
@@ -561,31 +584,77 @@ export default function Print({
               </option>
             ))}
           </TextField>
-          <FormControlLabel
-            label="切り取り線"
-            control={
-              <Checkbox
-                checked={settings.lines}
-                onChange={() => {
-                  change();
-                  setSettings({ ...settings, lines: !settings.lines });
-                }}
+          {settings.direct ? (
+            <>
+              {(
+                [
+                  ["offsetX", "左右の補正", "右", "左"],
+                  ["offsetY", "上下の補正", "下", "上"],
+                ] as const
+              ).map(([key, label, plus, minus]) => (
+                <TextField
+                  key={key}
+                  id={`print-${key}`}
+                  label={label}
+                  select
+                  slotProps={{ select: { native: true } }}
+                  value={settings[key]}
+                  onChange={(e) => {
+                    change();
+                    setSettings({ ...settings, [key]: +e.target.value });
+                  }}
+                >
+                  {offsets.map((n) => (
+                    <option key={n} value={n}>
+                      {n
+                        ? `${n > 0 ? plus : minus}へ ${Math.abs(n)} mm`
+                        : "なし"}
+                    </option>
+                  ))}
+                </TextField>
+              ))}
+              <FormControlLabel
+                label="180度回転"
+                control={
+                  <Checkbox
+                    checked={settings.rotate}
+                    onChange={(_, rotate) => {
+                      change();
+                      setSettings({ ...settings, rotate });
+                    }}
+                  />
+                }
               />
-            }
-          />
+            </>
+          ) : (
+            <>
+              <FormControlLabel
+                label="切り取り線"
+                control={
+                  <Checkbox
+                    checked={settings.lines}
+                    onChange={() => {
+                      change();
+                      setSettings({ ...settings, lines: !settings.lines });
+                    }}
+                  />
+                }
+              />
 
-          <FormControlLabel
-            label="用紙端を使う"
-            control={
-              <Checkbox
-                checked={settings.edge}
-                onChange={(_, edge) => {
-                  change();
-                  setSettings({ ...settings, edge });
-                }}
+              <FormControlLabel
+                label="用紙端を使う"
+                control={
+                  <Checkbox
+                    checked={settings.edge}
+                    onChange={(_, edge) => {
+                      change();
+                      setSettings({ ...settings, edge });
+                    }}
+                  />
+                }
               />
-            }
-          />
+            </>
+          )}
         </Paper>
         <Box
           component="details"

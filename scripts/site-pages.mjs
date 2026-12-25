@@ -5,7 +5,7 @@ export const pages = [
     file: "index.html",
     heading: "宛名PDF",
     description:
-      "住所録CSVから宛名と差出人のラベルをPDFにします。封筒ごとの実寸と用紙配置を確認し、普通紙に印刷できます。",
+      "住所録CSVから宛名と差出人のPDFを作成します。普通紙に印刷して貼るラベルと、封筒への直接印刷に対応します。",
   },
   {
     path: "/csv",

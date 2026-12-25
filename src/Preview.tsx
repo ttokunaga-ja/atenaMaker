@@ -109,7 +109,8 @@ export default function Preview({
     canvas?: HTMLCanvasElement;
   }>();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const envelope = view === "envelope";
+  const envelope = sheet.direct || view === "envelope";
+  const cropped = envelope && !sheet.direct;
   const pageCount = Math.ceil(labels.length / sheet.faces);
   const index = Math.max(0, selectedRow ? rows.indexOf(selectedRow) : 0);
   const current = envelope ? index : Math.floor(index / sheet.faces);
@@ -169,14 +170,12 @@ export default function Preview({
     if (!source || !target) return;
     const scale = (1.6 * 72) / 25.4;
     const { x, y, width, height, rotated } = sheet.slots[index % sheet.faces];
-    target.width = envelope
-      ? Math.ceil(sheet.labelWidth * scale)
-      : source.width;
-    target.height = envelope
+    target.width = cropped ? Math.ceil(sheet.labelWidth * scale) : source.width;
+    target.height = cropped
       ? Math.ceil(sheet.labelHeight * scale)
       : source.height;
     const context = target.getContext("2d");
-    if (envelope) {
+    if (cropped) {
       if (rotated) context?.setTransform(0, -1, 1, 0, 0, target.height);
       context?.drawImage(
         source,
@@ -190,9 +189,11 @@ export default function Preview({
         rotated ? target.width : target.height,
       );
     } else {
+      if (sheet.rotate)
+        context?.setTransform(-1, 0, 0, -1, target.width, target.height);
       context?.drawImage(source, 0, 0);
     }
-  }, [currentRaster, envelope, index, sheet]);
+  }, [currentRaster, cropped, index, sheet]);
 
   const landscape = sheet.envelopeWidth > sheet.envelopeHeight;
   const ratio = envelope
@@ -218,7 +219,7 @@ export default function Preview({
         sx={{ justifyContent: "space-between", alignItems: { md: "center" } }}
       >
         <Tabs
-          value={view}
+          value={envelope ? "envelope" : "paper"}
           onChange={(_, next: typeof view) => {
             setZoom(100);
             setView(next);
@@ -232,12 +233,14 @@ export default function Preview({
             value="envelope"
             label="封筒プレビュー"
           />
-          <Tab
-            id="paper-tab"
-            aria-controls="print-preview-panel"
-            value="paper"
-            label="用紙配置"
-          />
+          {!sheet.direct && (
+            <Tab
+              id="paper-tab"
+              aria-controls="print-preview-panel"
+              value="paper"
+              label="用紙配置"
+            />
+          )}
         </Tabs>
         <Stack
           direction="row"
@@ -251,7 +254,7 @@ export default function Preview({
         >
           <Stack direction="row" sx={{ alignItems: "center" }}>
             <Button
-              aria-label={envelope ? "前のラベル" : undefined}
+              aria-label={cropped ? "前のラベル" : undefined}
               disabled={current <= 0}
               onClick={() => visit(current - 1)}
             >
@@ -261,7 +264,7 @@ export default function Preview({
               {current + 1} / {count} {envelope ? "枚目" : "ページ"}
             </Typography>
             <Button
-              aria-label={envelope ? "次のラベル" : undefined}
+              aria-label={cropped ? "次のラベル" : undefined}
               disabled={current >= count - 1}
               onClick={() => visit(current + 1)}
             >
@@ -300,7 +303,7 @@ export default function Preview({
       <Stack
         id="print-preview-panel"
         role="tabpanel"
-        aria-labelledby={`${view}-tab`}
+        aria-labelledby={envelope ? "envelope-tab" : "paper-tab"}
         spacing={2}
       >
         <Box
@@ -351,23 +354,49 @@ export default function Preview({
               >
                 {envelope && (
                   <Box aria-hidden="true">
-                    {sheet.back ? (
+                    {sheet.postcode?.frame?.lefts.map((left) => (
                       <Box
+                        key={left}
+                        data-postcode-box
                         sx={{
                           position: "absolute",
-                          inset: "0 0 auto",
-                          height: landscape ? "27%" : "16%",
-                          bgcolor: "#c6cbcf",
-                          clipPath: "polygon(0 0, 100% 0, 77% 100%, 23% 100%)",
-                          "&::after": {
-                            content: '""',
-                            position: "absolute",
-                            inset: "0 0 1px",
-                            bgcolor: "#f4f6f8",
-                            clipPath: "inherit",
-                          },
+                          left: position(left, sheet.envelopeWidth),
+                          top: position(
+                            sheet.postcode!.frame!.top,
+                            sheet.envelopeHeight,
+                          ),
+                          width: position(
+                            sheet.postcode!.frame!.width,
+                            sheet.envelopeWidth,
+                          ),
+                          height: position(
+                            sheet.postcode!.frame!.height,
+                            sheet.envelopeHeight,
+                          ),
+                          outline: "1px solid #e5533d",
                         }}
                       />
+                    ))}
+                    {sheet.back ? (
+                      !sheet.upright && (
+                        <Box
+                          sx={{
+                            position: "absolute",
+                            inset: "0 0 auto",
+                            height: landscape ? "27%" : "16%",
+                            bgcolor: "#c6cbcf",
+                            clipPath:
+                              "polygon(0 0, 100% 0, 77% 100%, 23% 100%)",
+                            "&::after": {
+                              content: '""',
+                              position: "absolute",
+                              inset: "0 0 1px",
+                              bgcolor: "#f4f6f8",
+                              clipPath: "inherit",
+                            },
+                          }}
+                        />
+                      )
                     ) : (
                       <Box
                         sx={{
@@ -391,21 +420,24 @@ export default function Preview({
                   sx={{
                     position: "absolute",
                     display: "block",
-                    width: envelope
+                    width: cropped
                       ? position(sheet.labelWidth, sheet.envelopeWidth)
                       : "100%",
-                    height: envelope
+                    height: cropped
                       ? position(sheet.labelHeight, sheet.envelopeHeight)
                       : "100%",
-                    left: envelope
+                    left: cropped
                       ? position(sheet.left, sheet.envelopeWidth)
                       : 0,
-                    top: envelope
+                    top: cropped
                       ? position(sheet.top, sheet.envelopeHeight)
                       : 0,
-                    bgcolor: "common.white",
+                    // Keep the envelope guides visible under a full-page print.
+                    ...(sheet.direct
+                      ? { mixBlendMode: "multiply" }
+                      : { bgcolor: "common.white" }),
                     visibility: currentRaster?.canvas ? "visible" : "hidden",
-                    ...(envelope && { outline: "1px dashed #b6bfc4" }),
+                    ...(cropped && { outline: "1px dashed #b6bfc4" }),
                   }}
                 />
               </Box>
@@ -505,15 +537,23 @@ export default function Preview({
               {sheet.envelopeWidth} × {sheet.envelopeHeight} mm）・
               {sheet.vertical ? "縦書き" : "横書き"}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {sheet.back
-                ? `ラベル ${labelSize(sheet)}（左から ${format(sheet.left)} mm、下から ${format(sheet.envelopeHeight - sheet.top - sheet.labelHeight)} mm）`
-                : `ラベル ${labelSize(sheet)}（表面中央）`}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              用紙 {sheet.paperWidth} × {sheet.paperHeight} mm・{sheet.faces}{" "}
-              面・{pageCount} 枚
-            </Typography>
+            {sheet.direct ? (
+              <Typography variant="body2" color="text.secondary">
+                封筒に直接印刷・{pageCount} 枚・実際のサイズ（100%）
+              </Typography>
+            ) : (
+              <>
+                <Typography variant="body2" color="text.secondary">
+                  {sheet.back
+                    ? `ラベル ${labelSize(sheet)}（左から ${format(sheet.left)} mm、下から ${format(sheet.envelopeHeight - sheet.top - sheet.labelHeight)} mm）`
+                    : `ラベル ${labelSize(sheet)}（表面中央）`}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  用紙 {sheet.paperWidth} × {sheet.paperHeight} mm・
+                  {sheet.faces} 面・{pageCount} 枚
+                </Typography>
+              </>
+            )}
             {envelope && adjustments && (
               <Typography variant="body2" color="text.secondary">
                 文字サイズ　
@@ -533,7 +573,8 @@ export default function Preview({
               component="summary"
               sx={{ cursor: "pointer", minHeight: 44, py: 1 }}
             >
-              文字サイズを調整したラベル（{changed.length} 枚）
+              文字サイズを調整した{sheet.direct ? "封筒" : "ラベル"}（
+              {changed.length} 枚）
             </Box>
             <Stack
               sx={{

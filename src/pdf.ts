@@ -72,6 +72,8 @@ export async function generate(
   const font = await pdf.embedFont(await response.arrayBuffer());
   const coverage = new Set(font.getCharacterSet());
   const pad = settings.back ? 2 : 4;
+  const offsetX = settings.direct ? settings.offsetX : 0,
+    offsetY = settings.direct ? settings.offsetY : 0;
   const cache = new Map<Row, NonNullable<ReturnType<typeof typeset>>>();
   const labels: Output["labels"] = [];
   let page: PDFPage;
@@ -94,7 +96,7 @@ export async function generate(
       if (!layout)
         throw Error(
           ref +
-            "がラベルに収まりません。基準サイズやCSVの表記を確認してください。",
+            `が${settings.direct ? "封筒" : "ラベル"}に収まりません。基準サイズやCSVの表記を確認してください。`,
         );
       for (const m of layout.metrics) {
         if (
@@ -114,14 +116,25 @@ export async function generate(
     const slot = index % sheet.faces;
     if (slot === 0) {
       page = pdf.addPage([sheet.paperWidth * pt, sheet.paperHeight * pt]);
-      if (settings.lines)
+      if (sheet.rotate)
+        page.pushOperators(
+          concatTransformationMatrix(
+            -1,
+            0,
+            0,
+            -1,
+            sheet.paperWidth * pt,
+            sheet.paperHeight * pt,
+          ),
+        );
+      if (settings.lines && !settings.direct)
         guides(page, sheet, Math.min(sheet.faces, rows.length - index));
     }
     const { x, y, rotated } = sheet.slots[slot];
     // Local origin is the top left of the upright label. Rotate the whole
     // drawing clockwise on the sheet, including vertical text and punctuation.
-    const left = x * pt,
-      top = (sheet.paperHeight - y) * pt;
+    const left = (x + offsetX) * pt,
+      top = (sheet.paperHeight - y - offsetY) * pt;
     page!.pushOperators(
       pushGraphicsState(),
       rotated
