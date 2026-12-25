@@ -37,14 +37,6 @@ function Os({ children }: { children: string }) {
   );
 }
 
-function Step({ children }: { children: string }) {
-  return (
-    <Typography component="h3" variant="h6" sx={{ mt: 3, fontWeight: 700 }}>
-      {children}
-    </Typography>
-  );
-}
-
 // Envelopes feed short edge first, so western sizes are given upright.
 const sizes = Object.entries(envelopes).map(([name, [a, b]]) => ({
   name,
@@ -55,29 +47,16 @@ const sizes = Object.entries(envelopes).map(([name, [a, b]]) => ({
 export default function CommandPrint() {
   return (
     <>
-      <Step>1. PDFの場所を確認する</Step>
-      PDFを保存すると、通常は「ダウンロード」フォルダーにatena.pdfができます。同じ名前のファイルがあると「atena
-      (1).pdf」のように変わります。名前や場所が違うときは、3のコマンドの最後の行を書き換えてください。Macではその行を消してPDFをターミナルにドラッグすると場所が入ります。Windowsではエクスプローラーで右クリックし、「パスのコピー」を使います。
-      <Step>2. プリンターを調べる</Step>
-      プリンターの一覧を表示し、使うプリンターの名前を控えます。続けて「プリンター名」を置き換え、使える用紙の種類と給紙方法を調べます。
+      プリンター名を調べ、使う封筒のコマンドの「プリンター名」とPDFの場所を書き換えて実行します。1ページ目だけを印刷します。全件ならMacは「-P
+      1」、Windowsは「1,」を消します。
       <Os>Mac（ターミナル）</Os>
       <Code>{"lpstat -e"}</Code>
-      <Code>{'lpoptions -p "プリンター名" -l'}</Code>
-      PageSizeにCustom.WIDTHxHEIGHTがあれば、封筒の寸法を指定できます。
+      用紙の種類（MediaType）と給紙方法（InputSlot）の値は機種で異なります。「lpoptions
+      -p "プリンター名" -l」で確認できます。
       <Os>Windows（PowerShell）</Os>
-      Windowsの標準機能だけでは、封筒の寸法を指定してPDFをコマンドで印刷できないため、無料の
-      <Link href="https://www.sumatrapdfreader.org/">SumatraPDF</Link>
-      を使います。先に最新版をインストールし、プリンターの「印刷設定」で用紙の種類を封筒にしてください。
       <Code>{"Get-Printer | Select-Object -ExpandProperty Name"}</Code>
-      <Code>
-        {String.raw`& "$env:LOCALAPPDATA\SumatraPDF\SumatraPDF.exe" -list-printers`}
-      </Code>
-      見つからないというエラーが出たら、SumatraPDF.exeの実際の場所に変えてください。3のコマンドも同じです。
-      <Step>3. 封筒の規格を選んで印刷する</Step>
-      使う封筒を開き、「プリンター名」を置き換えて実行します。確認なしで印刷が始まります。例は1ページ目だけを印刷します。全件を印刷するときは、Macは「-P
-      1」、Windowsは「1,」を消します。
-      <br />
-      MacのMediaType（用紙の種類）とInputSlot（給紙方法）は2で表示された値に合わせ、項目がなければその行を消します。Windowsで給紙トレイを指定するときは「simplex」の後に「,bin=トレイ名」を加えます。封筒に対応しているかはプリンターの説明書で確認してください。
+      <Link href="https://www.sumatrapdfreader.org/">SumatraPDF</Link>
+      のインストールが必要です。用紙の種類はプリンターの「印刷設定」で封筒にします。
       <Box sx={{ mt: 2 }}>
         {sizes.map(({ name, width, height }) => (
           <Accordion key={name} variant="outlined" disableGutters>

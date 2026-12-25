@@ -19,7 +19,7 @@ export const pages = [
     file: "guide.html",
     heading: "使い方",
     description:
-      "見本CSVの編集、封筒と用紙の選択、長形3号の実寸印刷を試す手順です。",
+      "住所録の用意、封筒と用紙の選択、ラベルの印刷、封筒への直接印刷の手順です。",
   },
   {
     path: "/terms",

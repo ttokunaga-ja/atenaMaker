@@ -42,12 +42,12 @@ test("only the two tools have a collapsed, centered placement below the content"
   }
 });
 
-test("the print example and privacy information are available on their own pages", async ({
+test("the guide and privacy information are available on their own pages", async ({
   page,
 }) => {
   await page.goto("/guide");
   await expect(
-    page.getByRole("heading", { name: "長形3号で試し刷り" }),
+    page.getByRole("heading", { name: "封筒に直接印刷する" }),
   ).toBeVisible();
   await page.goto("/privacy");
   await expect(
