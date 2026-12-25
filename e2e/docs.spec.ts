@@ -73,3 +73,26 @@ test("the terms link to bundled notices even offline", async ({
     expect(text.toLowerCase()).toContain(expected.toLowerCase());
   }
 });
+
+test("command-line printing is explained per OS in accordions that fit narrow screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/guide");
+  for (const [name, list, print] of [
+    ["Mac（ターミナル）", "lpstat -e", "PageSize=Custom.120x235mm"],
+    ["Windows（PowerShell）", "Get-Printer", "paper=120mm x 235mm"],
+  ]) {
+    const button = page.getByRole("button", { name });
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText(list)).toBeHidden();
+    await button.click();
+    await expect(page.getByText(list)).toBeVisible();
+    await expect(page.getByText(print)).toBeVisible();
+  }
+  await expect(page.getByText("Downloads/atena.pdf")).toBeVisible();
+  await expect(page.getByText("Downloads\\atena.pdf")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});

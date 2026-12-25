@@ -4,6 +4,7 @@ import MailOutlined from "@mui/icons-material/MailOutlined";
 import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
 import PictureAsPdfOutlined from "@mui/icons-material/PictureAsPdfOutlined";
 import { Box, Link, Stack, Typography } from "@mui/material";
+import CommandPrint from "./CommandPrint";
 import { envelopes } from "./sheet";
 import type { ReactNode } from "react";
 
@@ -98,6 +99,7 @@ const sections: Record<DocumentPath, Section[]> = {
         ダイアログを使用して印刷」で同じ設定画面を開けます。項目名はmacOSやプリンターによって異なります。
       </>,
     ],
+    ["direct-command", "コマンドで封筒に印刷する", <CommandPrint />],
     [
       "reference",
       "CSVの列と対応封筒",
@@ -314,7 +316,9 @@ export function Info({ path }: { path: string }) {
                 )}
                 {title}
               </Typography>
-              <Typography sx={{ lineHeight: 1.9 }}>{body}</Typography>
+              <Typography component="div" sx={{ lineHeight: 1.9 }}>
+                {body}
+              </Typography>
             </Box>
           );
         })}
