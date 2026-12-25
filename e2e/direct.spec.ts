@@ -52,9 +52,10 @@ test("direct printing outputs one envelope-sized page per address", async ({
 
   await page.getByRole("button", { name: "詳細設定" }).click();
   await expect(page.getByLabel("切り取り線")).toHaveCount(0);
-  await page.getByLabel("180度回転").check();
+  await expect(page.getByLabel("180度回転")).toBeChecked();
+  await page.getByLabel("180度回転").uncheck();
   await expect(canvas).toBeVisible();
-  // The preview stays upright even though the saved page is rotated.
+  // The preview stays upright whether or not the saved page is rotated.
   const near = (values: number[]) => values.map((v) => expect.closeTo(v, -0.8));
   expect(await ink()).toEqual(near(before));
   await page.getByLabel("左右の補正").selectOption("5");
