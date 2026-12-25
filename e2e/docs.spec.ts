@@ -74,24 +74,32 @@ test("the terms link to bundled notices even offline", async ({
   }
 });
 
-test("command-line printing is explained per OS in accordions that fit narrow screens", async ({
+test("command-line printing gives Mac and Windows commands for each envelope", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/guide");
-  for (const [name, list, print] of [
-    ["Mac（ターミナル）", "lpstat -e", "PageSize=Custom.120x235mm"],
-    ["Windows（PowerShell）", "Get-Printer", "paper=120mm x 235mm"],
+  const section = page.locator("#direct-command");
+  await expect(section.getByText("lpstat -e")).toBeVisible();
+  await expect(section.getByText("Get-Printer")).toBeVisible();
+  await expect(section.getByRole("button")).toHaveCount(11);
+  for (const [name, width, height] of [
+    ["長形3号", 120, 235],
+    ["洋形4号", 105, 235],
+    ["角形2号", 240, 332],
   ]) {
-    const button = page.getByRole("button", { name });
+    const button = section.getByRole("button", { name: String(name) });
+    const panel = section.locator(`[id="command-${name}-content"]`);
+    const mac = panel.getByText(`PageSize=Custom.${width}x${height}mm`);
+    const windows = panel.getByText(`paper=${width}mm x ${height}mm`);
     await expect(button).toHaveAttribute("aria-expanded", "false");
-    await expect(page.getByText(list)).toBeHidden();
+    await expect(mac).toBeHidden();
     await button.click();
-    await expect(page.getByText(list)).toBeVisible();
-    await expect(page.getByText(print)).toBeVisible();
+    await expect(mac).toBeVisible();
+    await expect(mac).toContainText('"$HOME/Downloads/atena.pdf"');
+    await expect(windows).toBeVisible();
+    await expect(windows).toContainText('"$HOME\\Downloads\\atena.pdf"');
   }
-  await expect(page.getByText("Downloads/atena.pdf")).toBeVisible();
-  await expect(page.getByText("Downloads\\atena.pdf")).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);

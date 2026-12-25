@@ -4,9 +4,10 @@ import {
   AccordionSummary,
   Box,
   Link,
+  Typography,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import type { ReactNode } from "react";
+import { envelopes } from "./sheet";
 
 function Code({ children }: { children: string }) {
   return (
@@ -28,79 +29,85 @@ function Code({ children }: { children: string }) {
   );
 }
 
-const guides: [id: string, title: string, body: ReactNode][] = [
-  [
-    "command-mac",
-    "Mac（ターミナル）",
+function Os({ children }: { children: string }) {
+  return (
+    <Typography component="h4" sx={{ mt: 2, fontWeight: 700 }}>
+      {children}
+    </Typography>
+  );
+}
+
+function Step({ children }: { children: string }) {
+  return (
+    <Typography component="h3" variant="h6" sx={{ mt: 3, fontWeight: 700 }}>
+      {children}
+    </Typography>
+  );
+}
+
+// Envelopes feed short edge first, so western sizes are given upright.
+const sizes = Object.entries(envelopes).map(([name, [a, b]]) => ({
+  name,
+  width: Math.min(a, b),
+  height: Math.max(a, b),
+}));
+
+export default function CommandPrint() {
+  return (
     <>
-      1. プリンターの一覧を表示し、使うプリンターの名前を控えます。
+      <Step>1. PDFの場所を確認する</Step>
+      PDFを保存すると、通常は「ダウンロード」フォルダーにatena.pdfができます。同じ名前のファイルがあると「atena
+      (1).pdf」のように変わります。名前や場所が違うときは、3のコマンドの最後の行を書き換えてください。Macではその行を消してPDFをターミナルにドラッグすると場所が入ります。Windowsではエクスプローラーで右クリックし、「パスのコピー」を使います。
+      <Step>2. プリンターを調べる</Step>
+      プリンターの一覧を表示し、使うプリンターの名前を控えます。続けて「プリンター名」を置き換え、使える用紙の種類と給紙方法を調べます。
+      <Os>Mac（ターミナル）</Os>
       <Code>{"lpstat -e"}</Code>
-      2.
-      「プリンター名」を控えた名前に置き換え、用紙の種類（MediaType）と給紙方法（InputSlot）に使える値を調べます。PageSizeにCustom.WIDTHxHEIGHTがあれば、封筒の寸法を指定できます。
       <Code>{'lpoptions -p "プリンター名" -l'}</Code>
-      3.
-      プリンター名、寸法、PDFの場所を置き換えて印刷します。次は長形3号の1ページ目を手差しで印刷する例です。MediaTypeとInputSlotは、2で表示された値に合わせてください。項目がなければその行を消します。
+      PageSizeにCustom.WIDTHxHEIGHTがあれば、封筒の寸法を指定できます。
+      <Os>Windows（PowerShell）</Os>
+      Windowsの標準機能だけでは、封筒の寸法を指定してPDFをコマンドで印刷できないため、無料の
+      <Link href="https://www.sumatrapdfreader.org/">SumatraPDF</Link>
+      を使います。先に最新版をインストールし、プリンターの「印刷設定」で用紙の種類を封筒にしてください。
+      <Code>{"Get-Printer | Select-Object -ExpandProperty Name"}</Code>
       <Code>
-        {String.raw`lp -d "プリンター名" -P 1 \
-  -o PageSize=Custom.120x235mm \
+        {String.raw`& "$env:LOCALAPPDATA\SumatraPDF\SumatraPDF.exe" -list-printers`}
+      </Code>
+      見つからないというエラーが出たら、SumatraPDF.exeの実際の場所に変えてください。3のコマンドも同じです。
+      <Step>3. 封筒の規格を選んで印刷する</Step>
+      使う封筒を開き、「プリンター名」を置き換えて実行します。確認なしで印刷が始まります。例は1ページ目だけを印刷します。全件を印刷するときは、Macは「-P
+      1」、Windowsは「1,」を消します。
+      <br />
+      MacのMediaType（用紙の種類）とInputSlot（給紙方法）は2で表示された値に合わせ、項目がなければその行を消します。Windowsで給紙トレイを指定するときは「simplex」の後に「,bin=トレイ名」を加えます。封筒に対応しているかはプリンターの説明書で確認してください。
+      <Box sx={{ mt: 2 }}>
+        {sizes.map(({ name, width, height }) => (
+          <Accordion key={name} variant="outlined" disableGutters>
+            <AccordionSummary
+              id={`command-${name}`}
+              aria-controls={`command-${name}-content`}
+              expandIcon={<ExpandMoreIcon />}
+              sx={{ fontWeight: 700 }}
+            >
+              {name}（{width} × {height} mm）
+            </AccordionSummary>
+            <AccordionDetails id={`command-${name}-content`} sx={{ pt: 0 }}>
+              <Os>Mac（ターミナル）</Os>
+              <Code>
+                {String.raw`lp -d "プリンター名" -P 1 \
+  -o PageSize=Custom.${width}x${height}mm \
   -o MediaType=envelope \
   -o InputSlot=manual \
   -o sides=one-sided \
   -o print-scaling=none \
   "$HOME/Downloads/atena.pdf"`}
-      </Code>
-      最後の行がPDFの場所です。別の場所に保存したときは、その行を消してPDFをターミナルにドラッグすると場所が入ります。全件を印刷するときは「-P
-      1」を消します。
-    </>,
-  ],
-  [
-    "command-windows",
-    "Windows（PowerShell）",
-    <>
-      Windowsの標準機能だけでは、封筒の寸法を指定してPDFをコマンドで印刷できないため、無料の
-      <Link href="https://www.sumatrapdfreader.org/">SumatraPDF</Link>
-      を使います。先に最新版をインストールしてください。
-      <br />
-      1. プリンターの一覧を表示し、使うプリンターの名前を控えます。
-      <Code>{"Get-Printer | Select-Object -ExpandProperty Name"}</Code>
-      2. SumatraPDFの場所を指定し、使える用紙サイズと給紙トレイを調べます。
-      <Code>
-        {String.raw`$sumatra = "$env:LOCALAPPDATA\SumatraPDF\SumatraPDF.exe"
-& $sumatra -list-printers`}
-      </Code>
-      見つからないというエラーが出たら、1行目をSumatraPDF.exeの実際の場所に変えてください。
-      <br />
-      3.
-      Windowsの設定でプリンターの「印刷設定」を開き、用紙の種類を封筒にします。同じPowerShellの画面で、プリンター名、寸法、PDFの場所を置き換えて印刷します。次は長形3号の1ページ目を印刷する例です。
-      <Code>
-        {String.raw`& $sumatra -print-to "プリンター名" ${"`"}
-  -print-settings "1,noscale,simplex,paper=120mm x 235mm" ${"`"}
+              </Code>
+              <Os>Windows（PowerShell）</Os>
+              <Code>
+                {String.raw`& "$env:LOCALAPPDATA\SumatraPDF\SumatraPDF.exe" ${"`"}
+  -print-to "プリンター名" ${"`"}
+  -print-settings "1,noscale,simplex,paper=${width}mm x ${height}mm" ${"`"}
   "$HOME\Downloads\atena.pdf"`}
-      </Code>
-      最後の行がPDFの場所です。別の場所に保存したときは、エクスプローラーでPDFを右クリックし、「パスのコピー」で得た場所に置き換えます。給紙トレイを指定するときは「simplex」の後に「,bin=トレイ名」を加えます。全件を印刷するときは「1,」を消します。
-    </>,
-  ],
-];
-
-export default function CommandPrint() {
-  return (
-    <>
-      PDFを保存すると、通常は「ダウンロード」フォルダーにatena.pdfができます。同じ名前のファイルがあると「atena
-      (1).pdf」のように変わるので、印刷するファイルの名前を確認してください。コマンドを実行すると確認なしで印刷が始まります。最初は1ページだけ試してください。
-      <br />
-      寸法は「幅×高さ」の順に封筒の規格の値を入れます。洋形の封筒は短い辺を先にします（洋形4号は105×235）。
-      <Box sx={{ mt: 2 }}>
-        {guides.map(([id, title, body]) => (
-          <Accordion key={id} variant="outlined" disableGutters>
-            <AccordionSummary
-              id={`${id}-header`}
-              aria-controls={`${id}-content`}
-              expandIcon={<ExpandMoreIcon />}
-              sx={{ fontWeight: 700 }}
-            >
-              {title}
-            </AccordionSummary>
-            <AccordionDetails id={`${id}-content`}>{body}</AccordionDetails>
+              </Code>
+            </AccordionDetails>
           </Accordion>
         ))}
       </Box>
